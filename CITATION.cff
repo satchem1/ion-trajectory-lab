@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Ion Trajectory Lab"
+type: software
+authors:
+  - given-names: "Satrajit"
+license: MIT
+repository-code: "https://github.com/satchem1/ion-trajectory-lab"
+url: "https://satchem1.github.io/ion-trajectory-lab/"
+version: "1.0.0"
+date-released: "2026-12-13"
+references:
+  - type: article
+    title: "Numerical simulations of kinetic ion temperature in a cryogenic linear multipole trap"
+    authors: [{family-names: Asvany, given-names: Oskar}, {family-names: Schlemmer, given-names: Stephan}]
+    journal: "International Journal of Mass Spectrometry"
+    volume: 279
+    start: 147
+    end: 155
+    year: 2009
+    doi: "10.1016/j.ijms.2008.10.022"
+  - type: article
+    title: "A new tandem mass spectrometer for photofragment spectroscopy of cold, gas-phase molecular ions"
+    authors: [{family-names: Svendsen, given-names: Annette}, {family-names: Lorenz, given-names: Ulrich J.}, {family-names: Boyarkin, given-names: Oleg V.}, {family-names: Rizzo, given-names: Thomas R.}]
+    journal: "Review of Scientific Instruments"
+    volume: 81
+    start: "073107"
+    year: 2010
+    doi: "10.1063/1.3458014"

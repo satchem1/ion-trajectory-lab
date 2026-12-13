@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ion trajectory lab</title>
+<meta name="claude:search" content="An interactive simulator of positive and negative ion trajectories in external electric fields, drawn live on a dark canvas with glowing electrodes and fading trails. Pick a field (RF multipole from a 1985 BASIC program, Paul trap with a Mathieu stability diagram, uniform, AC, rotating, point charge, dipole, custom formula, optional magnetic field), move sliders, and click to drop ions. An Experiments section sweeps parameter combinations over an ion ensemble and ranks them by how many ions stay stored, with a heatmap and CSV copy, optionally with ion–ion Coulomb interaction. A section below explains the observed effects in plain English for each field. A second tab reproduces the figures of a 2009 paper on buffer-gas cooled ion temperatures in a 22-pole RF trap, rerunning the simulations in background threads and plotting them against the published values. A third tab simulates a tandem mass spectrometer, with a quadrupole mass filter, a cryogenic 22-pole trap with helium buffer gas, and an analysing quadrupole, modelled on a 2010 instrument paper. Also known as an ion trap or ion optics simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1424;--panel:#101e33;--line:#21385a;--ink:#e8f0fa;--dim:#93a8c4;--pos:#ff8a4c;--neg:#45c8ff;--acc:#ffe14d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(3vw,16px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font-weight:300;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}
+header p{margin:0;color:var(--dim);max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;padding:10px max(3vw,16px) 28px;max-width:1500px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative}
+canvas#cv{width:100%;aspect-ratio:1;display:block;border-radius:10px;background:#050c18;cursor:crosshair;touch-action:manipulation}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button,select,input[type=number],input[type=text]{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px}
+button{cursor:pointer;font-weight:500}
+button.pri{background:var(--acc);color:#111;border-color:var(--acc)}
+button:hover{border-color:var(--dim)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.read{color:var(--dim);font-variant-numeric:tabular-nums;margin-left:auto}
+.read b{color:var(--ink);font-weight:500}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+h2{font-size:18px;font-weight:700;margin:0 0 8px}
+label.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.2em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+label.row span{color:var(--dim)}
+label.row input[type=number]{padding:4px 6px;min-height:36px;width:100%}
+input[type=range]{width:100%;accent-color:var(--acc);height:30px}
+select{width:100%}
+.note{color:var(--dim);font-size:14px;margin:6px 0 0}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--dim);margin:6px 0;min-height:32px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{color:var(--dim);font-weight:500;text-align:left;padding:4px}
+td{padding:2px}
+td input{width:4.1em;min-height:34px!important;padding:2px 5px!important;font-size:15px!important}
+td.sw{width:14px}
+td.sw i{display:block;width:12px;height:12px;border-radius:50%}
+td button{min-height:34px;padding:2px 9px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#mq{width:100%;aspect-ratio:1.5;display:block;border-radius:8px;background:#050c18}
+textarea{width:100%;font:15px/1.4 ui-monospace,monospace;background:#050c18;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:44px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--dim);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+details{margin-top:6px;color:var(--dim);font-size:14px}
+details summary{cursor:pointer;min-height:32px}
+pre{background:#050c18;padding:10px;border-radius:8px;font-size:13px;overflow-x:auto;color:var(--ink)}
+#explain{padding:8px max(3vw,16px) 40px;max-width:1500px}
+#explain h2.big{font-weight:300;font-size:clamp(26px,3vw,36px);line-height:1.1;margin:8px 0 14px}
+#explain h3{font-size:20px;margin:28px 0 12px}
+#exNow{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 32px}
+@media(max-width:800px){#exNow{grid-template-columns:minmax(0,1fr)}}
+#exNow h4{grid-column:1/-1;font-size:20px;margin:0;color:var(--acc)}
+#exNow p{margin:0 0 10px;max-width:70ch}
+#exNow ul{margin:0;padding-left:1.2em}#exNow li{margin-bottom:6px}
+#exNow .try b{display:block;margin-bottom:4px}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.ideas article{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.ideas h4{margin:0 0 6px;font-size:17px}.ideas p{margin:0;color:#c9d6e8}
+#exp{padding:8px max(3vw,16px) 24px;max-width:1500px}
+#exp h2.big,#explain h2.big{font-weight:300;font-size:clamp(26px,3vw,36px);line-height:1.1;margin:8px 0 10px}
+#exp h3{font-size:18px;margin:0 0 10px}#exp .dim{color:var(--dim);font-weight:400;font-size:15px}
+#exp .lead{color:var(--dim);max-width:75ch;margin:0 0 14px}
+.xgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}@media(max-width:900px){.xgrid{grid-template-columns:minmax(0,1fr)}}
+#exp .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+#xpar td{padding:4px}#xpar input[type=text]{width:100%;min-width:9em;min-height:38px;padding:4px 8px}#xpar input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9em);gap:10px;align-items:center;margin:6px 0;font-size:15px;color:var(--dim)}
+.row2 input{min-height:38px!important;padding:4px 8px!important;width:100%}
+.prog{height:6px;background:#050c18;border-radius:3px;margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+#xres{margin-top:18px}#xbest{font-size:20px;color:var(--acc);margin:0 0 10px}
+#xmap{width:100%;display:block;border-radius:8px;cursor:pointer;margin-bottom:12px}
+.brow{display:grid;grid-template-columns:5em minmax(0,1fr) 3.5em;gap:10px;align-items:center;font-size:14px;margin:3px 0}
+.brow div{display:flex;flex-direction:column;gap:2px}.brow i{display:block;height:7px;border-radius:2px;min-width:1px}.brow span{color:var(--dim);text-align:right}
+#xtab{margin-top:10px;font-variant-numeric:tabular-nums}#xtab th,#xtab td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}#xtab tr.best td{color:var(--acc)}
+#xcsvbox{margin-top:8px}
+code{background:#050c18;padding:1px 5px;border-radius:4px}
+.tabs{display:flex;gap:6px;padding:6px max(3vw,16px) 0;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0;background:transparent;color:var(--dim)}
+.tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+.pp{padding:8px max(3vw,16px) 40px;max-width:1500px}
+.pp h2.big{font-weight:300;font-size:clamp(26px,3vw,36px);line-height:1.1;margin:10px 0}
+.pp .lead{color:#c9d6e8;max-width:85ch;margin:0 0 16px}
+.ppgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-bottom:14px}@media(max-width:900px){.ppgrid{grid-template-columns:minmax(0,1fr)}}
+.pp .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.pp h3{font-size:18px;margin:0 0 8px}
+.find{margin:0;padding-left:1.2em;color:#c9d6e8}.find li{margin-bottom:6px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.fig>p{color:#c9d6e8;max-width:85ch;margin:0 0 10px}
+canvas.plot{width:100%;display:block;border-radius:8px}
+.traj{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.traj figure{margin:0}.traj canvas{width:100%;aspect-ratio:1;display:block;border-radius:8px}.traj figcaption{color:var(--dim);font-size:14px;text-align:center;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:4px 16px}
+table.cmp{margin-top:10px;font-variant-numeric:tabular-nums}table.cmp th,table.cmp td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+.fig .btns{align-items:center}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-bottom:10px}
+.row3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.5em);gap:10px;align-items:center;margin:5px 0;font-size:15px;color:#c9d6e8}
+.row3 small{display:block;color:var(--dim);font-size:13px}.row3 input{min-height:38px!important;padding:4px 8px!important;width:100%}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+#vcv{width:100%;display:block;border-radius:8px;margin:10px 0}
+#vcond button.on{border-color:var(--acc);color:var(--acc)}
+#tcloud{width:100%;aspect-ratio:1;display:block;border-radius:8px}
+#tdiag{width:100%;height:auto;display:block;background:#050c18;border-radius:10px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+<h1>Ion trajectory lab</h1>
+<p>Positive (orange) and negative (blue) ions in external fields. Click the field to drop an ion.</p>
+</header>
+<nav class="tabs" role="tablist" aria-label="Views"><button role="tab" id="tbLab" aria-selected="true">Lab</button><button role="tab" id="tbPaper" aria-selected="false">Paper: 22-pole ion temperature (2009)</button><button role="tab" id="tbTandem" aria-selected="false">Tandem mass spectrometer (2010)</button></nav>
+<div id="tabLab">
+<main>
+<div id="stage">
+<canvas id="cv" aria-label="Simulation of ion trajectories"></canvas>
+<div class="bar">
+<button id="play" class="pri">Pause</button>
+<button id="step">Step 1 period</button>
+<button id="reset">Reset ions</button>
+<button id="clr">Clear trails</button>
+<span class="read">t = <b id="tt">0</b> T · ions in field <b id="alive">0</b></span>
+</div>
+<div class="bar">
+<label class="chk"><input type="checkbox" id="dropNeg"> Clicks drop negative ions</label>
+<label class="chk"><input type="checkbox" id="showPot" checked> Potential map</label>
+<label class="chk"><input type="checkbox" id="showArr"> Field arrows</label>
+<label class="chk"><input type="checkbox" id="absorb" checked> Electrodes absorb ions</label>
+</div>
+<div class="legend"><span><i style="background:var(--pos)"></i>positive ion</span><span><i style="background:var(--neg)"></i>negative ion</span><span><i style="background:#ff8a4c66"></i>potential &gt; 0</span><span><i style="background:#45c8ff66"></i>potential &lt; 0</span></div>
+<p class="note"><a href="#explain" style="color:var(--acc)">What am I seeing? Plain-English explanation below</a></p>
+</div>
+
+<div id="side">
+<section class="card">
+<h2>Scenario</h2>
+<select id="preset" aria-label="Preset scenario"></select>
+<p class="note" id="pnote"></p>
+</section>
+
+<section class="card">
+<h2>Field</h2>
+<select id="ftype" aria-label="Field type"></select>
+<div id="fparams"></div>
+<p class="note" id="fnote"></p>
+<label class="row"><span>Magnetic field B<sub>z</sub></span><input type="range" id="bz" min="-30" max="30" step="0.5"><input type="number" id="bzN" step="0.5"></label>
+</section>
+
+<section class="card">
+<h2>Ion–ion interaction</h2>
+<label class="row"><span>Coulomb strength k</span><input type="range" id="kc" min="0" max="0.005" step="0.00005"><input type="number" id="kcN" step="0.00005" min="0"></label>
+<label class="row"><span>Softening radius</span><input type="range" id="eps" min="0.002" max="0.1" step="0.001"><input type="number" id="epsN" step="0.001" min="0.001"></label>
+<p class="note">0 turns interactions off. Every pair of ions pushes (same sign) or pulls (opposite sign) with force k·q₁q₂/r², softened below the softening radius so close passes stay finite. Each simulated ion can stand for a bunch of real ions, so k measures the total charge of the cloud: k ≈ N<sub>real</sub>/N<sub>sim</sub> · e²T²/(4πε₀ m r₀³). The cost grows with the square of the number of ions.</p>
+</section>
+<section class="card" id="mcard">
+<h2>Mathieu stability (a, q)</h2>
+<canvas id="mq" aria-label="Mathieu stability diagram"></canvas>
+<p class="note">Shaded: stable in x (orange tint), in y (blue tint), both (bright). Each ion appears as a dot for x and a ring for y, at (a, |q|) scaled by its charge-to-mass ratio. An ion is trapped only if both lie in the bright region.</p>
+</section>
+
+<section class="card">
+<h2>Ions</h2>
+<div class="scroll"><table id="ptab"><thead><tr><th></th><th>q</th><th>m</th><th>x</th><th>y</th><th>v<sub>x</sub></th><th>v<sub>y</sub></th><th></th></tr></thead><tbody></tbody></table></div>
+<div class="btns"><button id="addP">+ Positive</button><button id="addN">+ Negative</button><button id="cloud">Random cloud</button><button id="clrP">Remove all</button></div>
+<p class="note">Charge q in elementary charges, mass m relative to a reference ion. Lengths in units of r<sub>0</sub> (electrode radius), time in RF periods T, velocities in r<sub>0</sub>/T. Edits restart the ions.</p>
+</section>
+
+<section class="card">
+<h2>Simulation</h2>
+<label class="row"><span>Steps per period (ST)</span><input type="range" id="st" min="8" max="400" step="1"><input type="number" id="stN" step="1"></label>
+<label class="row"><span>Speed (periods/s)</span><input type="range" id="spd" min="0.05" max="10" step="0.05"><input type="number" id="spdN" step="0.05"></label>
+<label class="row"><span>Trail length (steps)</span><input type="range" id="trl" min="50" max="30000" step="50"><input type="number" id="trlN" step="50"></label>
+<label class="row"><span>View half-width</span><input type="range" id="zm" min="0.3" max="10" step="0.05"><input type="number" id="zmN" step="0.05"></label>
+<details><summary>How it works</summary>
+<p>Each ion obeys m dv/dt = q (E + v × B). The integrator is the same drift-then-kick scheme as the 1985 BASIC program (x ← x + v·dt, then v ← v + (q/m)E·dt), with a Boris rotation added when B<sub>z</sub> ≠ 0. The RF multipole uses the program's potential Φ = V sin(Ωt) (r/r<sub>0</sub>)<sup>N</sup> cos(Nφ), with V set from the stability parameter η = 2(N−1)·qV·N/(mΩ²r<sub>0</sub>²) at r = r<sub>0</sub>, so ETA0 and ST mean what they did in the original (including its sin(π/ST) step correction). The force uses the complex power z<sup>N−1</sup>, which removes the original's SGN(X) quadrant trick (that trick is only correct for even N). Ion–ion Coulomb forces are optional (see the interaction panel). All ions are drifted first, then forces from the field and from every other ion are applied together.</p>
+</details>
+</section>
+</div>
+</main>
+<section id="exp">
+<h2 class="big">Experiments: find the most stable storage conditions</h2>
+<p class="lead">Choose which parameters of the current field to sweep. Every combination is run with the same random ensemble of ions, then ranked by how many ions stay stored and how little they heat up.</p>
+<div class="xgrid">
+<div class="card">
+<h3>1. Parameters to sweep <span class="dim" id="xfield"></span></h3>
+<div class="scroll"><table id="xpar"><thead><tr><th>Sweep</th><th>Parameter</th><th>Values</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Values: <code>start:end:count</code> (for example <code>0.1:1:10</code>), a list such as <code>2,4,6</code>, or a single number. Unswept parameters keep their current value. Steps per period come from the Simulation panel.</p>
+</div>
+<div class="card">
+<h3>2. Ion ensemble and run</h3>
+<label class="row2"><span>Species (charge/mass)</span><input type="text" id="xsp" value="+1/1, -1/1"></label>
+<label class="row2"><span>Ions per species</span><input type="number" id="xn" value="40" min="1" max="2000"></label>
+<label class="row2"><span>Start radius (r₀)</span><input type="number" id="xr" value="0.3" step="0.05" min="0"></label>
+<label class="row2"><span>Thermal speed (r₀/T)</span><input type="number" id="xv" value="0.1" step="0.01" min="0"></label>
+<label class="row2"><span>Duration (RF periods)</span><input type="number" id="xT" value="100" min="1"></label>
+<label class="row2"><span>Lost beyond radius</span><input type="number" id="xR" value="1" step="0.1" min="0.05"></label>
+<label class="row2"><span>Random seed</span><input type="number" id="xseed" value="1" step="1"></label>
+<div class="btns"><button id="xrun" class="pri">Run experiments</button><button id="xstop" disabled>Stop</button><button id="xcsv" disabled>Copy results as CSV</button></div>
+<p class="note" id="xinfo"></p>
+<div class="prog"><i id="xbar"></i></div>
+</div>
+</div>
+<div id="xres" hidden>
+<h3 id="xbest"></h3>
+<div id="xviz"></div>
+<div class="scroll"><table id="xtab"></table></div>
+<p class="note">Stored: share of ions still inside the loss radius at the end. Energy gain: mean kinetic energy of the stored ions over the last 10% of the run, divided by the starting value. Values well above 1 mean the ions gained energy, partly from falling into the trap and from micromotion, and partly from RF heating. RMS radius: how tightly the stored ions are confined. Ranking: stored share first, then lower energy gain. Pick "Load" to watch any combination in the simulator.</p>
+<textarea id="xcsvbox" rows="4" hidden aria-label="CSV results"></textarea>
+</div>
+</section>
+<section id="explain">
+<h2 class="big">What you're seeing</h2>
+<div id="exNow"></div>
+<h3>Ideas behind every scenario</h3>
+<div class="ideas">
+<article><h4>Charge sets the direction</h4><p>An electric field pushes positive ions along the field lines, from high potential to low, and pulls negative ions the opposite way. On the map, orange areas are at high potential and blue areas at low. Positive ions roll "downhill" from orange to blue, and negative ions roll "uphill".</p></article>
+<article><h4>Mass sets how quickly they respond</h4><p>The same field gives every ion of the same charge the same force, but a heavy ion accelerates less. Only the ratio of charge to mass matters, so a doubly charged ion of mass 2 follows exactly the same path as a singly charged ion of mass 1.</p></article>
+<article><h4>Fast-flipping fields can still trap</h4><p>If a field reverses many times before an ion has moved far, the ion just jiggles in place (micromotion). Because the field is usually stronger farther out, each jiggle pushes the ion back toward the weak-field centre a little more than it pulls it out. On average, this acts like a bowl, the "effective potential". It works the same way for positive and negative ions, because flipping the charge only shifts the timing of the jiggle by half a period.</p></article>
+<article><h4>Slow drift plus fast wiggle</h4><p>In every RF scenario, the trail is a smooth, slow path (the secular motion, set by the effective bowl) with small fast wiggles on top (the micromotion at the RF frequency). The wiggles grow where the field is strong, which is near the electrodes.</p></article>
+<article><h4>When the trap fails</h4><p>Trapping only holds while the field changes fast compared with the ion's motion. The parameters η (for multipoles) and q (for the Paul trap) measure how strong the RF kick is per period. If they're too small, the bowl is too shallow and fast ions climb out. If they're too large, the jiggle no longer averages out, so the ion picks up energy every cycle and crashes into a rod.</p></article>
+<article><h4>Ions also feel each other</h4><p>With the Coulomb strength above zero, every ion pushes away ions of the same sign and pulls on ions of the opposite sign. A cloud of like ions swells until the trap's inward push balances the outward push of the crowd, so a trap holds fewer ions than the single-ion picture suggests. In a mixed cloud, positive and negative ions pull together and pair up, and their close encounters stir the cloud and heat it. Try sweeping "Ions per species" in the experiments to find the point where the trap starts losing ions.</p></article>
+<article><h4>Magnetic fields bend, not push</h4><p>A magnetic field only turns the ion sideways and never changes its speed. On its own, it makes ions run in circles: positive ions clockwise and negative ions anticlockwise (with B<sub>z</sub> pointing out of the screen). Combined with an electric field, the circles turn into loops that drift at right angles to both fields, at the same speed and in the same direction for either charge.</p></article>
+</div>
+</section>
+</div>
+<div id="tabPaper" hidden>
+<section class="pp">
+<h2 class="big">Reproducing Asvany &amp; Schlemmer (2009)</h2>
+<p class="lead">O. Asvany and S. Schlemmer, “Numerical simulations of kinetic ion temperature in a cryogenic linear multipole trap”, Int. J. Mass Spectrom. 279 (2009) 147–155. The paper follows one ion in an ideal, infinitely long 2n-pole RF trap. The ion is cooled by random elastic collisions with buffer gas, and its temperature is read from its mean speed, T = π m v̄² / (8k). The tab below re-implements that model and reruns the paper’s figures in your browser, plotting the published values next to the new ones.</p>
+<div class="ppgrid">
+<div class="card">
+<h3>Standard conditions (Table 1)</h3>
+<div class="conds" id="pcond"></div>
+<p class="note">Edit any value to rerun with different conditions. Each run follows one ion for the given number of buffer-gas collisions, using 50 time steps per RF period as in the paper. The paper used 10⁷ collisions per point. With 10⁴ collisions, the temperature is good to about ±3%, and each run takes about 5 s per CPU core.</p>
+</div>
+<div class="card">
+<h3>Run</h3>
+<div class="btns"><button id="prunall" class="pri">Run all figures</button><button id="pstop">Stop</button></div>
+<p class="note" id="pstat">Runs use <b id="pcores">?</b> background threads. Each figure also has its own Run button.</p>
+<div class="prog"><i id="pbar"></i></div>
+<h3 style="margin-top:14px">Main findings, in short</h3>
+<ul class="find">
+<li>On its own, the RF field doesn’t heat an ion: the ion leaves each bounce off the rods with the energy it arrived with (Fig. 4).</li>
+<li>Collisions near the rods knock the ion’s micromotion out of step, and that heats it. Traps with more poles have a wider field-free middle, so the ion spends less time near the rods and stays cooler (Fig. 6): a quadrupole runs about 60 K hot, a 22-pole only about 2 K.</li>
+<li>Heavier buffer gas heats more (Fig. 7b), while RF amplitude, RF frequency and collision rate hardly matter within reasonable limits (Fig. 7a).</li>
+<li>RF noise near the ions’ secular frequency (about 170 kHz here) and stray DC voltages on the rods can heat the ions strongly (Fig. 7e).</li>
+</ul>
+</div>
+</div>
+
+<article class="fig"><h3>Fig. 3: In higher multipoles, ions fly straight and bounce off the edge</h3>
+<p>Collisionless trajectories at a reduced RF frequency of 5 MHz, which makes the micromotion visible, drawn over the potential at sin ωt = 1. The field-free middle grows as n increases.</p>
+<div class="traj" id="ptraj"></div>
+<div class="btns"><button data-run="f3">Run Fig. 3</button><span class="note" data-st="f3"></span></div></article>
+
+<article class="fig"><h3>Fig. 4: Without collisions, the RF field alone doesn’t heat the ion</h3>
+<p>The ion starts at the centre with energy E₀ (here 3/2 k·18 K), heading towards a rod. The histogram shows its kinetic energy over time. The peak at E/E₀ = 1 is the free flight in the middle, and the spread up to 3E₀ comes from the short bounces off the rods. On average, the energy stays E₀.</p>
+<canvas class="plot" id="pf4"></canvas>
+<div class="btns"><button data-run="f4">Run Fig. 4</button><span class="note" data-st="f4"></span></div>
+<div class="scroll"><table class="cmp" id="pf4t"></table></div></article>
+
+<article class="fig"><h3>Fig. 5: Cooling is fastest when the ion and buffer gas have the same mass</h3>
+<p>The minimum number of collisions needed to cool an ion from Tᵢ until its speed falls below the mean thermal speed of the buffer gas, plotted against ion mass, for helium at 18 K and argon at 50 K, starting from Tᵢ = 300 K and 10,000 K. Bars show ±1σ over 1000 ions.</p>
+<canvas class="plot" id="pf5"></canvas>
+<div class="btns"><button data-run="f5">Run Fig. 5</button><span class="note" data-st="f5"></span></div>
+<div class="scroll"><table class="cmp" id="pf5t"></table></div></article>
+
+<article class="fig"><h3>Fig. 6: The more poles, the closer the ions get to the buffer-gas temperature</h3>
+<p>The ion’s speed distribution with RF and buffer gas together, for different multipoles, compared with a pure 18 K Maxwell distribution (dashed). Low-order traps leave a hot tail.</p>
+<canvas class="plot" id="pf6"></canvas>
+<div class="btns"><button data-run="f6">Run Fig. 6</button><span class="note" data-st="f6"></span></div>
+<div class="scroll"><table class="cmp" id="pf6t"></table></div></article>
+
+<article class="fig"><h3>Fig. 7a: The collision rate barely matters, until collisions outpace the RF</h3>
+<p>Ion temperature against buffer-gas collision rate. Above about 10⁷ s⁻¹ the gas holds the ion in the field-free middle, where it started, so it never reaches the hot region. Rates below 10⁴ s⁻¹ are left out because each run would take minutes.</p>
+<div class="chips" id="pf7an"></div>
+<canvas class="plot" id="pf7a"></canvas>
+<div class="btns"><button data-run="f7a">Run Fig. 7a</button><span class="note" data-st="f7a"></span></div></article>
+
+<article class="fig"><h3>Fig. 7b: Heavier buffer gas heats the ions</h3>
+<p>A 22-pole trap holding mass-4 ions, with buffer gases of increasing mass. A heavy atom acts like a fixed wall: when the ion bounces off one near the rods, its micromotion is scrambled and it gains energy.</p>
+<canvas class="plot" id="pf7b"></canvas>
+<div class="btns"><button data-run="f7b">Run Fig. 7b</button><span class="note" data-st="f7b"></span></div></article>
+
+<article class="fig"><h3>Fig. 7e: Noise near the secular frequency, or a stray DC voltage, heats the ions</h3>
+<p>A small extra signal, 1/100 of the RF amplitude, is added at the frequency on the axis. The point at the far left is a static (DC) offset of the same size. Noise near the frequency at which ions cross the trap (about 170 kHz) drives them resonantly.</p>
+<canvas class="plot" id="pf7e"></canvas>
+<div class="btns"><button data-run="f7e">Run Fig. 7e</button><span class="note" data-st="f7e"></span></div></article>
+
+<article class="fig"><h3>Numbers quoted in the text</h3>
+<p>Individual results the paper states in words, rerun one by one.</p>
+<div class="scroll"><table class="cmp" id="pspot"></table></div>
+<div class="btns"><button data-run="spot">Run spot checks</button><span class="note" data-st="spot"></span></div></article>
+
+<article class="fig"><h3>Not reproduced here</h3>
+<ul class="find">
+<li>Fig. 7c (space charge) uses a self-consistent mean-field charge distribution, iterated through the Poisson equation, which isn’t built here yet. The Lab tab’s Coulomb interaction is the direct-force version.</li>
+<li>Fig. 7d and Fig. 8 (endelectrode voltage) and Fig. 7f (one rod out of place) need numerically solved 3D electrode potentials, which the paper took from a Laplace relaxation solver. The analytic field used here can’t represent them.</li>
+</ul>
+<p class="note">How close it gets: the collision-only results (Fig. 5) and the size of the ion cloud (0.76 r₀) match the paper. With RF, the 8-, 22- and 32-pole temperatures agree to within about 1–2 K, while low-order traps and the strong-heating cases come out about 10–25% hotter than published. The likely causes are details the paper doesn’t specify, such as how it sampled velocities and handled ions reaching the rods. Published values marked “≈” were read off the figures by eye.</p>
+</article>
+</section>
+</div>
+<div id="tabTandem" hidden>
+<section class="pp">
+<h2 class="big">Tandem mass spectrometer: quadrupole → cold 22-pole trap → quadrupole</h2>
+<p class="lead">Modelled on Svendsen, Lorenz, Boyarkin and Rizzo, “A new tandem mass spectrometer for photofragment spectroscopy of cold, gas-phase molecular ions”, Rev. Sci. Instrum. 81, 073107 (2010). Ions from the source are mass-selected in the first quadrupole, stored and cooled in a 4 K 22-pole trap filled with helium, then extracted and mass-analysed in the second quadrupole. Every ion is followed in 3D through each stage. The benchmark is protonated tyrosine (TyrH⁺, m/z 182), as in the paper.</p>
+<svg id="tdiag" viewBox="0 0 1000 190" role="img" aria-label="Schematic of the tandem instrument"></svg>
+<div class="btns" style="margin:10px 0 16px"><button id="trun" class="pri">Run the whole instrument</button><button id="tscan1">Scan the source spectrum (Fig. 4)</button><button id="tstop">Stop</button><span class="note" id="tstat"></span></div>
+<div class="prog" style="margin-bottom:16px"><i id="tbar"></i></div>
+<div class="tgrid">
+<div class="card"><h3>1. Source and first quadrupole</h3><div id="tc1"></div></div>
+<div class="card"><h3>2. Cryogenic 22-pole trap</h3><div id="tc2"></div></div>
+<div class="card"><h3>3. Analysing quadrupole</h3><div id="tc3"></div></div>
+</div>
+<p class="note">Values the paper states are marked “paper”. The rest are assumptions, typical of such instruments, used where the paper is silent. The octupole guide and the 90° quadrupole benders between stages are treated as lossless transfer. Quadrupole fringe fields and ion–ion repulsion are ignored.</p>
+
+<article class="fig" id="vizbox"><h3>Watch the ion cloud move through the instrument</h3>
+<p>Each dot is one ion, coloured by m/z, and the panels are drawn at different scales. Quadrupole 1 and 2 each take about 100 µs to fly through, while the trap stores the ions for milliseconds, so the timeline gives each stage its own time scale. The top row is a side view (along the axis, with the radial coordinate x); the bottom row looks down the axis at the cross-section. Pick a condition, or change any setting above, then press Record.</p>
+<div class="chips" id="vcond"></div>
+<canvas id="vcv" aria-label="Animation of ions moving through the tandem instrument"></canvas>
+<div class="bar"><button id="vrec" class="pri">Record and play</button><button id="vplay" disabled>Pause</button><input type="range" id="vt" min="0" max="1000" value="0" step="1" aria-label="Timeline" style="flex:1;min-width:160px"><label class="chk">Speed <select id="vspd" style="width:auto;min-height:36px"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+<p class="note" id="vinfo">Press “Record and play” to simulate the current settings.</p>
+<div class="legend" id="vleg"></div>
+</article>
+
+<article class="fig"><h3 id="th1">Stage 1: source spectrum and mass selection</h3>
+<p>The first quadrupole’s scan of the electrospray source, which reproduces Fig. 4: the intensities are the source mix you set, and the peak shapes come from the simulated filter. When the whole instrument runs, the filter sits at the selected m/z, and the table shows what passes.</p>
+<canvas class="plot" id="tp1"></canvas>
+<div class="scroll"><table class="cmp" id="tt1"></table></div></article>
+
+<article class="fig"><h3 id="th2">Stage 2: trapping and buffer-gas cooling in the 22-pole</h3>
+<p>The injected ions are slowed by collisions with 4 K helium, which bring their kinetic temperature down within a few milliseconds. The radial RF field keeps them off the rods, and the end electrodes reflect them along the axis. At the end of the storage time, the exit electrode is lowered and a small push (from the ring electrodes) drives them out.</p>
+<div class="two"><canvas class="plot" id="tp2"></canvas><div><canvas id="tcloud" aria-label="Ion cloud seen along the trap axis"></canvas><p class="note" style="text-align:center">Ion positions late in storage, viewed along the axis (colour: axial position). Small circles: the 22 rods.</p></div></div>
+<div class="scroll"><table class="cmp" id="tt2"></table></div></article>
+
+<article class="fig"><h3 id="th3">Stage 3: mass spectrum of the extracted ions (Fig. 6)</h3>
+<p>The second quadrupole scans the ions released from the trap. Compare with Fig. 6(a), laser off: TyrH⁺ plus the TyrH⁺·He complex at 186. With the laser switched on, compare with Fig. 6(b): the UV photofragments at 108, 136 and 147 appear. The laser fires 1 ms before extraction, and each fragment gets a small random kick of up to 0.2 eV. The small peaks at 165 and 173 in the paper come from fragmentation inside the trap, which isn’t modelled.</p>
+<canvas class="plot" id="tp3"></canvas>
+<div class="scroll"><table class="cmp" id="tt3"></table></div></article>
+</section>
+</div>
+
+<script type="text/plain" id="engsrc">
+// Engine for Asvany & Schlemmer, Int. J. Mass Spectrom. 279 (2009) 147. SI units. Runs in a Web Worker.
+const U=1.66053906660e-27,QE=1.602176634e-19,KB=1.380649e-23;
+function mkRng(seed){let a=(seed>>>0)||1;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function mkGauss(r){let sp=null;return()=>{if(sp!==null){const s=sp;sp=null;return s;}let u,v,s;do{u=2*r()-1;v=2*r()-1;s=u*u+v*v;}while(s>=1||s===0);const f=Math.sqrt(-2*Math.log(s)/s);sp=v*f;return u*f;};}
+// elastic, isotropic collision with a buffer-gas atom, resolved in the centre-of-mass frame (Sec. 3.3)
+function collide(v,m,mb,Tb,g,r){
+  const sb=Math.sqrt(KB*Tb/mb),ux=sb*g(),uy=sb*g(),uz=sb*g(),M=m+mb;
+  const cx=(m*v[0]+mb*ux)/M,cy=(m*v[1]+mb*uy)/M,cz=(m*v[2]+mb*uz)/M;
+  const gr=Math.hypot(v[0]-ux,v[1]-uy,v[2]-uz),ct=2*r()-1,st=Math.sqrt(1-ct*ct),ph=2*Math.PI*r(),k=mb/M*gr;
+  v[0]=cx+k*st*Math.cos(ph);v[1]=cy+k*st*Math.sin(ph);v[2]=cz+k*ct;
+}
+// complex power (a+ib)^p by repeated squaring -> [re,im]
+function cpow(a,b,p){let rr=1,ri=0;while(p>0){if(p&1){const t=rr*a-ri*b;ri=rr*b+ri*a;rr=t;}p>>=1;if(p){const t=a*a-b*b;b=2*a*b;a=t;}}return[rr,ri];}
+// One ion in an infinitely long 2n-pole RF trap (Eq. 3) with Langevin buffer-gas collisions.
+// Temperature from the mean speed, T = pi m <v>^2 / (8 k)  (Eq. 1).
+function runRF(p,progress){
+  const {n,V0,f,r0,mu,mbu,Tb,R,ncoll,spr=50,seed=1,Vn=0,fn=0,Vdc=0,burn=20,wall=true}=p;
+  const m=mu*U,mb=mbu*U,r=mkRng(seed),g=mkGauss(r),dt=1/(f*spr),qm=QE/m,K=n/r0,omn=2*Math.PI*fn,sT=Math.sqrt(KB*Tb/m);
+  const S=new Float64Array(spr);for(let k=0;k<spr;k++)S[k]=Math.sin(2*Math.PI*k/spr);
+  const NB=10,bs=new Float64Array(NB),bn=new Float64Array(NB),hv=new Float64Array(2500),hr=new Float64Array(100);
+  let x=0,y=0,v=[sT*g(),sT*g(),sT*g()],t=0,tNext=-Math.log(1-r())/R,coll=0,sumv=0,ns=0,lost=0,ph=0,lastP=0;
+  while(coll<ncoll){
+    const s=V0*S[ph]+(Vn?Vn*Math.sin(omn*t):0)+Vdc;
+    if(s!==0){const z=cpow(x/r0,y/r0,n-1);v[0]-=qm*K*z[0]*s*dt;v[1]+=qm*K*z[1]*s*dt;}
+    x+=v[0]*dt;y+=v[1]*dt;t+=dt;if(++ph===spr)ph=0;
+    const rr=x*x+y*y;
+    if((wall&&s!==0&&rr>=r0*r0)||!(rr<1e6*r0*r0)){lost++;x=0;y=0;v=[sT*g(),sT*g(),sT*g()];continue;}
+    if(ph===0&&coll>=burn){const sp=Math.hypot(v[0],v[1],v[2]);sumv+=sp;ns++;const b=sp|0;if(b<2500)hv[b]++;
+      const ri=Math.floor(Math.sqrt(rr)/r0*100);if(ri<100)hr[ri]++;const bi=Math.min(NB-1,Math.floor((coll-burn)/(ncoll-burn)*NB));bs[bi]+=sp;bn[bi]++;}
+    if(t>=tNext){collide(v,m,mb,Tb,g,r);coll++;tNext+=-Math.log(1-r())/R;
+      if(progress&&coll-lastP>=ncoll/40){lastP=coll;progress(coll/ncoll);}}
+  }
+  const Tof=vm=>Math.PI*m*vm*vm/(8*KB),vm=sumv/ns,Tb_=[];for(let i=0;i<NB;i++)if(bn[i])Tb_.push(Tof(bs[i]/bn[i]));
+  const mT=Tb_.reduce((a,b)=>a+b,0)/Tb_.length,err=Tb_.length>1?Math.sqrt(Tb_.reduce((a,b)=>a+(b-mT)**2,0)/(Tb_.length-1)/Tb_.length):0;
+  let c=0,r99=1;for(let i=0;i<100;i++){c+=hr[i];if(c>=0.99*ns){r99=(i+1)/100;break;}}
+  return{T:Tof(vm),err,hist:Array.from(hv,h=>h/ns),lost,r99,simTime:t};
+}
+// Fig. 4: no collisions; ion starts at the centre with energy E0 towards a rod; histogram of E/E0 (600 bins, 0..3)
+function runE(p,progress){
+  const {n,V0,f,r0,mu,E0,periods,spr=50}=p,m=mu*U,dt=1/(f*spr),qm=QE/m,K=n/r0;
+  const S=new Float64Array(spr);for(let k=0;k<spr;k++)S[k]=Math.sin(2*Math.PI*k/spr);
+  let x=0,y=0,vx=Math.sqrt(2*E0/m),vy=0,ph=0;const h=new Float64Array(600);let ns=0,sumE=0;const N=periods*spr,pe=Math.max(1,N/20|0);
+  for(let i=0;i<N;i++){const s=V0*S[ph],z=cpow(x/r0,y/r0,n-1),ax=-qm*K*z[0]*s,ay=qm*K*z[1]*s,ox=vx,oy=vy;vx+=ax*dt;vy+=ay*dt;
+    const mx=(ox+vx)/2,my=(oy+vy)/2,e=0.5*m*(mx*mx+my*my)/E0;sumE+=e;ns++;const b=Math.floor(e/3*600);if(b>=0&&b<600)h[b]++;
+    x+=vx*dt;y+=vy*dt;if(++ph===spr)ph=0;if(x*x+y*y>=r0*r0)return{lost:true};if(progress&&i%pe===0)progress(i/N);}
+  return{hist:Array.from(h,v=>v/ns),meanE:sumE/ns};
+}
+// Fig. 5: collisions needed to cool an ion from temperature Ti until its speed is below the mean speed at Tb
+function runCool(p){
+  const {masses,mbu,Tb,Ti,N=1000,seed=1}=p,r=mkRng(seed),g=mkGauss(r),mb=mbu*U,out=[];
+  for(const mu of masses){const m=mu*U,vbar=Math.sqrt(8*KB*Tb/(Math.PI*m)),si=Math.sqrt(KB*Ti/m);let s=0,s2=0,cnt=0;
+    for(let i=0;i<N;i++){const v=[si*g(),si*g(),si*g()];if(Math.hypot(v[0],v[1],v[2])<vbar)continue;let c=0;while(Math.hypot(v[0],v[1],v[2])>=vbar&&c<1e5){collide(v,m,mb,Tb,g,r);c++;}s+=c;s2+=c*c;cnt++;}
+    const mean=s/cnt;out.push([mu,mean,Math.sqrt(Math.max(0,s2/cnt-mean*mean))]);}
+  return out;
+}
+// Fig. 3: one collisionless trajectory (x, y in units of r0)
+function runTraj(p){
+  const {n,V0,f,r0,mu,T,time,spr=50,seed=1}=p,m=mu*U,r=mkRng(seed),dt=1/(f*spr),qm=QE/m,K=n/r0,sT=Math.sqrt(KB*T/m);
+  const S=new Float64Array(spr);for(let k=0;k<spr;k++)S[k]=Math.sin(2*Math.PI*k/spr);
+  const sp=Math.sqrt(3)*sT,an=2*Math.PI*r(),a0=2*Math.PI*r();let x=0.3*r0*Math.cos(a0),y=0.3*r0*Math.sin(a0),vx=sp*Math.cos(an),vy=sp*Math.sin(an),ph=0;const pts=[];const N=Math.round(time/dt),ev=Math.max(1,Math.floor(N/8000));
+  for(let i=0;i<N;i++){const s=V0*S[ph],z=cpow(x/r0,y/r0,n-1);vx-=qm*K*z[0]*s*dt;vy+=qm*K*z[1]*s*dt;x+=vx*dt;y+=vy*dt;if(++ph===spr)ph=0;if(i%ev===0)pts.push(x/r0,y/r0);if(x*x+y*y>=r0*r0)break;}
+  return pts;
+}
+// ---- Tandem instrument (Svendsen, Lorenz, Boyarkin, Rizzo, Rev. Sci. Instrum. 81, 073107 (2010)) ----
+// Floquet stability of x'' + (a - 2q cos 2xi) x = 0
+function mst(a,q){const n=160,h=Math.PI/n,f=(x,xi)=>-(a-2*q*Math.cos(2*xi))*x;const run=(x,v)=>{let xi=0;for(let i=0;i<n;i++){const k1x=v,k1v=f(x,xi),k2x=v+h/2*k1v,k2v=f(x+h/2*k1x,xi+h/2),k3x=v+h/2*k2v,k3v=f(x+h/2*k2x,xi+h/2),k4x=v+h*k3v,k4v=f(x+h*k3x,xi+h);x+=h/6*(k1x+2*k2x+2*k3x+k4x);v+=h/6*(k1v+2*k2v+2*k3v+k4v);xi+=h;}return[x,v];};return Math.abs(run(1,0)[0]+run(0,1)[1])<2;}
+// centre of the stable q interval on the scan line a = 2 (U/V) q (both x and y stable); falls back to 0.706 beyond the apex
+function centreQ(uv){let lo=null,hi=null;for(let q=0.5;q<=0.92;q+=0.0005){const a=2*uv*q;if(mst(a,q)&&mst(-a,q)){if(lo===null)lo=q;hi=q;}}return lo===null?0.706:(lo+hi)/2;}
+// Quadrupole mass filter: ideal field  Phi = (U - V cos Wt)(x^2 - y^2)/r0^2, free axial flight over length L.
+// Returns transmitted fraction for each scan mass (signal = sum_s w_s * T_s(m)).
+function qmfScan(p,progress){
+  const {species,scan,r0,L,f,lam,Ez,beamR,div,N,spr=40,seed=1,win=0.03}=p;
+  const r=mkRng(seed),g=mkGauss(r),W=2*Math.PI*f,dt=1/(f*spr),UVapex=0.16784,q0=centreQ(lam*UVapex);
+  const C=new Float64Array(spr);for(let k=0;k<spr;k++)C[k]=Math.cos(2*Math.PI*k/spr);
+  const out=[];let done=0;
+  for(const ms of scan){
+    const Vm=q0*ms*U*W*W*r0*r0/(4*QE),Um=lam*UVapex*Vm;let sig=0;const per=[];
+    for(const s of species){
+      if(Math.abs(s.mu/ms-1)>win){per.push(0);continue;}
+      const m=s.mu*U,qm=QE*(s.z||1)/m,E=(s.Ez||Ez)*QE,vz=Math.sqrt(2*E/m),nst=Math.ceil(L/vz/dt);let ok=0;
+      for(let i=0;i<N;i++){const rr=beamR*Math.sqrt(r()),a=2*Math.PI*r();let x=rr*Math.cos(a),y=rr*Math.sin(a),vx=vz*div*g(),vy=vz*div*g(),ph=Math.floor(r()*spr),lost=false;
+        for(let k=0;k<nst;k++){const fac=2*qm*(Um-Vm*C[ph])/(r0*r0);vx-=fac*x*dt;vy+=fac*y*dt;x+=vx*dt;y+=vy*dt;if(++ph===spr)ph=0;if(x*x+y*y>=r0*r0){lost=true;break;}}
+        if(!lost)ok++;}
+      per.push(ok/N);sig+=s.w*ok/N;}
+    out.push([ms,sig,per]);done++;if(progress&&done%5===0)progress(done/scan.length);
+  }
+  return out;
+}
+// 22-pole trap with end electrodes and He buffer gas.
+// Radial: ideal 2n-pole RF field. Axial: end-electrode potentials F(z)=Vin g(z+L/2)+Vout g(L/2-z), g(s)=(1-tanh(s/2l))/2,
+// with the Laplace correction Phi(r,z) = F(z) - r^2 F''(z)/4 (so the end fields also push ions radially outwards).
+function trap22(p,progress){
+  const {ions,n=11,r0,L,f,V0,Tb,R,lamz,Einj,Vend,Vopen=0,tBunch,tClose,tStore,Vext,tExt,Vpush=0,spr=40,seed=1,
+         laser=null,pHe=0,cold=20,Nbins=60,rec=null}=p;
+  const recs=[];
+  const r=mkRng(seed),g=mkGauss(r),dt=1/(f*spr),K=n/r0,mb=4*U,h=L/2,l2=2*lamz;
+  const S=new Float64Array(spr);for(let k=0;k<spr;k++)S[k]=Math.sin(2*Math.PI*k/spr);
+  const tEnd=tStore+tExt,bins=new Float64Array(Nbins),bc=new Float64Array(Nbins),res=[],cloud=[],zc=[];
+  let lost={inj:0,rods:0,noext:0},sumv=0,ns=0,sumvm=0;
+  // axial helpers
+  const gd=s=>{const u=s/l2,th=Math.tanh(u),se=1-th*th;return[0.5*(1-th),-se/(2*l2),se*th/(l2*l2)];}; // g, g', g''
+  for(let ii=0;ii<ions.length;ii++){
+    let mu=ions[ii].mu,m=mu*U,qm=QE/m;const t0=r()*tBunch;
+    let x=0.4e-3*g(),y=0.4e-3*g(),z=-h-4*lamz,vz=Math.sqrt(2*Einj*QE/m),sT=Math.sqrt(KB*300/m),vx=0.02*vz*g(),vy=0.02*vz*g(),t=t0,ph=Math.floor((t/dt))%spr;
+    let tNext=t-Math.log(1-r())/R,state='in',lasered=false,he=false,fate='';
+    const RF=rec?rec.length:0,rp=rec?new Float32Array(RF*4).fill(NaN):null;let rk=0;
+    const sampFrom=laser?Math.max(0,laser.t-0.2*tStore):tStore*0.8,sampTo=laser?laser.t:tStore;
+    while(t<tEnd+t0*0){
+      const Vin=t<tClose?Vopen:Vend,Vout=t<tStore?Vend:Vext;
+      const a=gd(z+h),b=gd(h-z);
+      const F1=Vin*a[1]-Vout*b[1],F2=Vin*a[2]+Vout*b[2];     // F'(z), F''(z)
+      const s=V0*S[ph];let ex=0,ey=0;
+      if(x*x+y*y>1e-14){const zz=cpow(x/r0,y/r0,n-1);ex=-K*zz[0]*s;ey=K*zz[1]*s;}
+      ex+=0.5*F2*x;ey+=0.5*F2*y;const ez=-F1+(t>=tStore&&Math.abs(z)<h?Vpush/L:0);
+      vx+=qm*ex*dt;vy+=qm*ey*dt;vz+=qm*ez*dt;x+=vx*dt;y+=vy*dt;z+=vz*dt;t+=dt;if(++ph===spr)ph=0;
+      const rr=x*x+y*y;
+      if(rr>=r0*r0){lost.rods++;fate='rods';break;}
+      if(z<-h-6*lamz){if(t<tClose+1e-3){lost.inj++;fate='inj';}else{lost.inj++;fate='inj';}break;}
+      if(z>h+6*lamz){ if(t>=tStore){fate='ext';res.push({mu,E:0.5*m*(vx*vx+vy*vy+vz*vz)/QE,t:t-tStore});}else{lost.inj++;fate='through';}break;}
+      if(Math.abs(z)<h+lamz&&t>=tNext){ // buffer gas inside the trap volume
+        const v=[vx,vy,vz];collide(v,m,mb,Tb,g,r);vx=v[0];vy=v[1];vz=v[2];
+        if(pHe&&!he&&mu<300){const sp=Math.hypot(vx,vy,vz);if(Math.PI*m*sp*sp/(8*KB)<cold&&r()<pHe){he=true;mu+=4;m=mu*U;qm=QE/m;}}
+        tNext+=-Math.log(1-r())/R;}
+      if(t>=tNext&&!(Math.abs(z)<h+lamz))tNext+=-Math.log(1-r())/R;
+      if(laser&&!lasered&&t>=laser.t){lasered=true;if(Math.abs(mu-laser.parent)<0.5&&r()<laser.y){let u=r(),c=0;for(const[fm,br]of laser.frags){c+=br;if(u<=c){mu=fm;break;}}const ke=0.5*m*(vx*vx+vy*vy+vz*vz);m=mu*U;qm=QE/m;const sp=Math.sqrt(2*(ke+laser.kick*QE*r())/m),ct=2*r()-1,st=Math.sqrt(1-ct*ct),ph2=2*Math.PI*r();vx=sp*st*Math.cos(ph2);vy=sp*st*Math.sin(ph2);vz=sp*ct;}}
+      if(rec)while(rk<RF&&t>=rec[rk]){rp[4*rk]=x/r0;rp[4*rk+1]=y/r0;rp[4*rk+2]=z/h;rp[4*rk+3]=mu;rk++;}
+      if(ph===0&&t<tStore){const sp=Math.hypot(vx,vy,vz),bi=Math.floor(t/tStore*Nbins);if(bi>=0&&bi<Nbins&&Math.abs(z)<h){bins[bi]+=sp;bc[bi]++;}
+        if(t>=sampFrom&&t<sampTo&&Math.abs(z)<h){sumv+=sp;ns++;sumvm+=m*sp;if(r()<0.02&&cloud.length<8000)cloud.push(x/r0,y/r0,z/h);}}
+    }
+    if(!fate||fate==='')lost.noext++;
+    if(rec)recs.push({mu0:ions[ii].mu,fate:fate||'kept',rp:Array.from(rp)});
+    if(progress)progress((ii+1)/ions.length);
+  }
+  // temperature trace: use mean mass of the ions in each bin is approximated by the injected mass
+  return{bins:Array.from(bins),bc:Array.from(bc),sumv,ns,sumvm,extracted:res,lost,cloud,recs};
+}
+
+// Quadrupole flight with recorded positions (for the animation). lam=0 runs RF-only.
+function qmfTrack(p){
+  const {ions,ms,r0,L,f,lam,Ez,beamR,div,M=300,spr=40,seed=1}=p;
+  const r=mkRng(seed),g=mkGauss(r),W=2*Math.PI*f,dt=1/(f*spr),UVapex=0.16784,q0=lam>0?centreQ(lam*UVapex):0.706;
+  const Vm=q0*ms*U*W*W*r0*r0/(4*QE),Um=lam*UVapex*Vm,C=new Float64Array(spr);for(let k=0;k<spr;k++)C[k]=Math.cos(2*Math.PI*k/spr);
+  return ions.map(o=>{const m=o.mu*U,qm=QE/m,E=(o.E||Ez)*QE,vz=Math.sqrt(2*E/m),T=L/vz,nst=Math.ceil(T/dt),ev=Math.max(1,Math.floor(nst/M));
+    const rr=beamR*Math.sqrt(r()),a=2*Math.PI*r();let x=rr*Math.cos(a),y=rr*Math.sin(a),vx=vz*div*g(),vy=vz*div*g(),ph=Math.floor(r()*spr),lost=false,tl=T;const pts=[];
+    for(let k=0;k<nst;k++){const fac=2*qm*(Um-Vm*C[ph])/(r0*r0);vx-=fac*x*dt;vy+=fac*y*dt;x+=vx*dt;y+=vy*dt;if(++ph===spr)ph=0;
+      if(k%ev===0)pts.push(x/r0,y/r0,(k*dt)/T);if(x*x+y*y>=r0*r0){lost=true;tl=k*dt;pts.push(x/r0,y/r0,(k*dt)/T);break;}}
+    return{mu:o.mu,T,tl,lost,pts};});
+}
+const API={runRF,runE,runCool,runTraj,qmfScan,trap22,qmfTrack};
+if(typeof module!=='undefined')module.exports={...API,U,QE,KB};
+else self.onmessage=e=>{const{id,fn,args}=e.data;try{const res=API[fn](args,pr=>self.postMessage({id,progress:pr}));self.postMessage({id,result:res});}catch(err){self.postMessage({id,error:String(err)});}};
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const TAU=Math.PI*2, OM=TAU; // RF period T = 1
+const cv=$('cv'), ctx=cv.getContext('2d');
+const mq=$('mq'), mctx=mq.getContext('2d');
+
+/* ---------- fields: E for q/m = +1, potential phi ---------- */
+let customFx=null;
+const FIELDS={
+ multipole:{label:'RF multipole 2N-pole (1985 program)',
+  p:[['N','N (2N poles)',2,10,1],['eta','η (stability)',0,3,0.01],['dc','DC offset (fraction of V)',-1,1,0.01]],
+  note:'N = 2 is a quadrupole (η equals the Mathieu q), 4 an octupole, 11 a 22-pole. An ion is held only if the effective potential at the rods, which grows as η², exceeds its kinetic energy. η below about 0.3 keeps the motion adiabatic; much larger η (about 1.5 and up for an octupole) makes ions unstable.',
+  pre(P){const N=P.N,h=Math.PI/S.st;P._V=P.eta*OM*OM/(2*N*(N-1))*Math.sin(h)/h;},
+  f(P,t){return P._V*(Math.sin(OM*t)+P.dc);},
+  E(P,x,y,t){const N=P.N,s=this.f(P,t),r=Math.hypot(x,y);if(r===0)return N===1?[-s,0]:[0,0];const ph=Math.atan2(y,x),rn=r**(N-1)*N*s;return[-rn*Math.cos((N-1)*ph),rn*Math.sin((N-1)*ph)];},
+  phi(P,x,y,t){const N=P.N,r=Math.hypot(x,y);return this.f(P,t)*r**N*Math.cos(N*Math.atan2(y,x));},
+  rods(P){const a=[];for(let k=0;k<2*P.N;k++)a.push([k*Math.PI/P.N,k%2?-1:1]);return a;},
+  wall:1},
+ paul:{label:'Quadrupole / Paul trap (Mathieu a, q)',
+  p:[['a','a (DC)',-0.4,0.4,0.005],['q','q (RF)',0,1.2,0.005]],
+  note:'Φ = (U − V cos Ωt)(x² − y²)/r₀² with a = 8(q/m)U/(Ω²r₀²), q = 4(q/m)V/(Ω²r₀²) for a +1 ion of mass 1. The diagram below shows where each ion sits.',
+  pre(P){P._U=P.a*OM*OM/8;P._W=P.q*OM*OM/4;},
+  f(P,t){return P._U-P._W*Math.cos(OM*t);},
+  E(P,x,y,t){const f=this.f(P,t);return[-2*f*x,2*f*y];},
+  phi(P,x,y,t){return this.f(P,t)*(x*x-y*y);},
+  rods(){return[[0,1],[Math.PI/2,-1],[Math.PI,1],[1.5*Math.PI,-1]];},
+  wall:1},
+ uniform:{label:'Uniform static field',
+  p:[['Ex','Eₓ',-10,10,0.1],['Ey','E_y',-10,10,0.1]],
+  note:'Positive ions accelerate along E, negative ions against it. Add B_z to see E × B drift: both signs drift the same way.',
+  E(P){return[P.Ex,P.Ey];},phi(P,x,y){return-(P.Ex*x+P.Ey*y);},plates:1},
+ ac:{label:'Uniform AC field (with DC part)',
+  p:[['E0','AC amplitude',0,40,0.5],['ang','Direction (°)',0,180,1],['fr','Frequency (1/T)',0.1,5,0.05],['Edc','DC part',-5,5,0.05]],
+  note:'The AC part only makes ions quiver. Drift comes from the DC part and from the starting phase.',
+  E(P,x,y,t){const s=P.E0*Math.cos(TAU*P.fr*t)+P.Edc,a=P.ang*Math.PI/180;return[s*Math.cos(a),s*Math.sin(a)];},
+  phi(P,x,y,t){const e=this.E(P,x,y,t);return-(e[0]*x+e[1]*y);},plates:1},
+ rot:{label:'Rotating field (circularly polarised)',
+  p:[['E0','Amplitude',0,40,0.5],['fr','Frequency (1/T)',-5,5,0.05]],
+  note:'The field turns at a constant rate. Ions trace small circles on top of their drift; positive and negative ions circle half a turn apart.',
+  E(P,x,y,t){const w=TAU*P.fr*t;return[P.E0*Math.cos(w),P.E0*Math.sin(w)];},
+  phi(P,x,y,t){const e=this.E(P,x,y,t);return-(e[0]*x+e[1]*y);}},
+ point:{label:'Point charge (Coulomb)',
+  p:[['Q','Central charge',-5,5,0.05],['eps','Softening radius',0.005,0.3,0.005]],
+  note:'Opposite charges attract into bound orbits or swing by; like charges scatter (Rutherford). Raise ST for close passes.',
+  E(P,x,y){const r2=x*x+y*y+P.eps*P.eps,k=P.Q/(r2*Math.sqrt(r2));return[k*x,k*y];},
+  phi(P,x,y){return P.Q/Math.sqrt(x*x+y*y+P.eps*P.eps);},charges(P){return[[0,0,P.Q]];}},
+ dipole:{label:'Electric dipole',
+  p:[['Q','Charge ±Q',0,5,0.05],['d','Separation',0.05,2,0.01],['eps','Softening radius',0.005,0.3,0.005]],
+  note:'+Q on the right, −Q on the left. Each ion is drawn to the opposite charge.',
+  E(P,x,y){let ex=0,ey=0;for(const[cx,q]of[[P.d/2,P.Q],[-P.d/2,-P.Q]]){const dx=x-cx,r2=dx*dx+y*y+P.eps*P.eps,k=q/(r2*Math.sqrt(r2));ex+=k*dx;ey+=k*y;}return[ex,ey];},
+  phi(P,x,y){let s=0;for(const[cx,q]of[[P.d/2,P.Q],[-P.d/2,-P.Q]])s+=q/Math.sqrt((x-cx)**2+y*y+P.eps*P.eps);return s;},
+  charges(P){return[[P.d/2,0,P.Q],[-P.d/2,0,-P.Q]];}},
+ custom:{label:'Custom formula',
+  p:[['k','Parameter k',-10,10,0.1]],
+  note:'Write Eₓ and E_y in JavaScript using x, y, t, k and Math (sin, cos, exp, PI, …). t is in RF periods.',
+  E(P,x,y,t){return customFx?customFx(x,y,t,P.k):[0,0];},custom:1}
+};
+
+/* ---------- presets ---------- */
+const ion=(q,m,x,y,vx,vy)=>({q,m,x,y,vx,vy});
+const cloudI=(sp,R,v,seed)=>{const r=rng(seed),g=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(TAU*r()),o=[];for(const[n,q,m]of sp)for(let i=0;i<n;i++){const rr=R*Math.sqrt(r()),a=TAU*r();o.push(ion(q,m,+(rr*Math.cos(a)).toFixed(3),+(rr*Math.sin(a)).toFixed(3),+(v*g()).toFixed(3),+(v*g()).toFixed(3)));}return o;};
+const PRESETS=[
+ {n:'1985 program: octupole, η = 0.4',note:'Exactly the BASIC listing: N = 4, ETA0 = 0.4, ST = 24, start (0, 0.2), VX = 0.01 per step (0.24 r₀/T). Leave it running to draw the star from the printout.',
+  f:'multipole',P:{N:4,eta:0.4,dc:0},B:0,st:24,spd:2,trl:30000,zm:1.15,I:[ion(1,1,0,0.2,0.24,0)]},
+ {n:'Octupole: positive vs negative ion',note:'Same start, opposite charge. In a pure RF field the sign is a half-period phase shift, so the paths differ but both stay trapped.',
+  f:'multipole',P:{N:4,eta:0.4,dc:0},B:0,st:48,spd:2,trl:12000,zm:1.15,I:[ion(1,1,0,0.2,0.24,0),ion(-1,1,0,0.2,0.24,0)]},
+ {n:'22-pole trap, cold ions',note:'High-order multipoles have a flat, field-free centre and steep walls: ions move in straight lines and bounce off the edge.',
+  f:'multipole',P:{N:11,eta:0.3,dc:0},B:0,st:60,spd:4,trl:20000,zm:1.1,I:[ion(1,1,0.1,0.1,0.04,0.02),ion(-1,1,-0.2,0,0.04,-0.04)]},
+ {n:'Octupole too strong: η = 2',note:'Far from adiabatic: the ions pick up energy from the RF and hit the rods within a few periods. Compare η = 0.4.',
+  f:'multipole',P:{N:4,eta:2,dc:0},B:0,st:96,spd:0.5,trl:6000,zm:1.15,I:[ion(1,1,0,0.4,0.3,0),ion(-1,1,0.3,-0.2,0,0.3),ion(1,1,0.2,0.5,0.1,0)]},
+ {n:'Paul trap: + and − ions, a = 0, q = 0.4',note:'Classic RF quadrupole. Both signs are trapped: slow secular oscillation with RF micromotion on top.',
+  f:'paul',P:{a:0,q:0.4},B:0,st:48,spd:1,trl:5000,zm:1.1,I:[ion(1,1,0.3,0.1,0,0.2),ion(-1,1,-0.2,0.3,0.2,0)]},
+ {n:'Paul trap with DC: signs swap axes',note:'The DC term makes one axis stiffer. Flipping the charge flips a and q, so x and y trade roles.',
+  f:'paul',P:{a:0.08,q:0.5},B:0,st:48,spd:1,trl:5000,zm:1.1,I:[ion(1,1,0.4,0.4,0,0),ion(-1,1,0.4,0.4,0,0)]},
+ {n:'Mass filter near the apex',note:'At a ≈ 0.23, q ≈ 0.7 only masses near 1 are stable in both directions. Lighter and heavier ions are lost.',
+  f:'paul',P:{a:0.232,q:0.705},B:0,st:60,spd:1,trl:4000,zm:1.1,I:[ion(1,0.9,0.05,0.05,0.05,0.05),ion(1,1,0.05,0.05,0.05,0.05),ion(1,1.15,0.05,0.05,0.05,0.05)]},
+ {n:'Space charge: cloud with ion–ion repulsion',note:'60 positive ions in a Paul trap with Coulomb repulsion on. The cloud swells until the trap\u2019s effective potential balances the repulsion, and the outermost ions are pushed onto the rods. Set the Coulomb strength to 0 and reset to see the cloud without it.',
+  f:'paul',P:{a:0,q:0.4},B:0,kc:0.0004,eps:0.02,st:48,spd:0.5,trl:300,zm:1.1,I:cloudI([[60,1,1]],0.15,0.05,7)},
+ {n:'Mixed + and − cloud with attraction',note:'30 positive and 30 negative ions interacting. Opposite charges attract and pair up, and the close encounters heat the cloud.',
+  f:'paul',P:{a:0,q:0.4},B:0,kc:0.0004,eps:0.04,st:48,spd:0.5,trl:300,zm:1.1,I:cloudI([[30,1,1],[30,-1,1]],0.3,0.05,11)},
+ {n:'Uniform field: opposite signs separate',note:'Ions start at rest and accelerate in opposite directions. Heavier ions are slower.',
+  f:'uniform',P:{Ex:1.5,Ey:0},B:0,st:60,spd:0.5,trl:3000,zm:2,I:[ion(1,1,0,0.4,0,0.3),ion(-1,1,0,0.2,0,0.3),ion(1,3,0,-0.2,0,0.3),ion(-1,3,0,-0.4,0,0.3)]},
+ {n:'E × B drift',note:'Ions gyrate in opposite senses, but both drift sideways at E/B.',
+  f:'uniform',P:{Ex:0,Ey:4},B:4,st:100,spd:0.3,trl:4000,zm:2.5,I:[ion(1,1,-2,0.8,0,0),ion(-1,1,-2,-0.2,0,0),ion(1,2,-2,-1.4,0,0)]},
+ {n:'Cyclotron motion in B_z alone',note:'No electric field: positive ions circle clockwise, negative ions anticlockwise, with radius m·v/(q·B).',
+  f:'uniform',P:{Ex:0,Ey:0},B:8,st:100,spd:0.3,trl:3000,zm:1.5,I:[ion(1,1,-0.5,0,0,2),ion(-1,1,0.5,0,0,2),ion(1,2,0,0.6,1,0)]},
+ {n:'AC field: quiver plus DC drift',note:'Fast oscillation along the field with a slow drift from the small DC part.',
+  f:'ac',P:{E0:20,ang:90,fr:1,Edc:0.4},B:0,st:60,spd:0.5,trl:4000,zm:2,I:[ion(1,1,-1.5,0,0.5,0),ion(-1,1,-1.5,0,0.5,0)]},
+ {n:'Rotating field',note:'Each ion circles at the drive frequency. Lighter ions make bigger circles.',
+  f:'rot',P:{E0:10,fr:1},B:0,st:60,spd:0.5,trl:3000,zm:2,I:[ion(1,1,-1,0,0.3,0),ion(-1,1,-1,0.6,0.3,0),ion(1,0.5,-1,-0.6,0.3,0)]},
+ {n:'Point charge: attraction vs repulsion',note:'A beam of positive and negative ions passes a +1 charge at different impact parameters.',
+  f:'point',P:{Q:1,eps:0.02},B:0,st:400,spd:0.3,trl:20000,zm:2,I:[0.15,0.35,0.6].flatMap(b=>[ion(1,1,-1.9,b,1.5,0),ion(-1,1,-1.9,-b,1.5,0)])},
+ {n:'Dipole field',note:'Ions released at rest fall toward the opposite charge and loop around it.',
+  f:'dipole',P:{Q:1,d:0.8,eps:0.05},B:0,st:300,spd:0.3,trl:5000,zm:1.5,I:[ion(1,1,0,0.6,0,0),ion(-1,1,0,-0.6,0,0),ion(1,1,0.4,0.9,-0.3,0)]},
+ {n:'Custom: standing wave',note:'Eₓ = k·sin(πx)·cos(2πt). The ponderomotive force pushes both signs alike toward the field nodes at x = 0 and x = 1, where they oscillate slowly. Edit the formula to try your own field.',
+  f:'custom',P:{k:2},B:0,st:60,spd:1,trl:3000,zm:2,cx:'k*Math.sin(Math.PI*x)*Math.cos(2*Math.PI*t)',cy:'0',I:[ion(1,1,0.35,-1.2,0,0.03),ion(-1,1,1.35,-1.2,0,0.03)]}
+];
+
+/* ---------- state ---------- */
+const S={f:'multipole',P:{},B:0,kc:0,eps:0.02,st:24,spd:2,trl:30000,zm:1.15,I:[],cx:'0',cy:'0'};
+let ions=[],t=0,running=true,phiS=0;
+
+function compileCustom(){
+ try{const fx=new Function('x','y','t','k','with(Math){return['+(S.cx||'0')+','+(S.cy||'0')+'];}');fx(0.1,0.2,0.3,1);customFx=fx;return'';}
+ catch(e){customFx=null;return'Formula error: '+e.message;}
+}
+
+function initIons(){
+ t=0;phiS=0;
+ ions=S.I.map(p=>{const tr=new Float32Array(2*Math.max(2,S.trl));return{...p,x0:p.x,y0:p.y,tr,n:0,h:0,lost:false};});
+ for(const o of ions)push(o);
+}
+function push(o){const L=o.tr.length/2;o.tr[2*o.h]=o.x;o.tr[2*o.h+1]=o.y;o.h=(o.h+1)%L;if(o.n<L)o.n++;}
+
+/* ---------- integration ---------- */
+let cex=new Float64Array(0),cey=new Float64Array(0);
+function coulomb(xs,ys,qs,alive,N,eps2,ex,ey){ // field from all other ions (per unit kc)
+ ex.fill(0,0,N);ey.fill(0,0,N);
+ for(let i=0;i<N;i++){if(!alive[i])continue;const xi=xs[i],yi=ys[i],qi=qs[i];
+  for(let j=i+1;j<N;j++){if(!alive[j])continue;const dx=xi-xs[j],dy=yi-ys[j],r2=dx*dx+dy*dy+eps2,inv=1/(r2*Math.sqrt(r2));
+   ex[i]+=qs[j]*dx*inv;ey[i]+=qs[j]*dy*inv;ex[j]-=qi*dx*inv;ey[j]-=qi*dy*inv;}}
+}
+function stepAll(){
+ const F=FIELDS[S.f],P=S.P,dt=1/S.st,B=S.B,N=ions.length,kc=S.kc;
+ for(const o of ions)if(!o.lost){o.x+=o.vx*dt;o.y+=o.vy*dt;} // drift (line 130)
+ if(kc&&N>1){if(cex.length<N){cex=new Float64Array(N*2);cey=new Float64Array(N*2);}
+  coulomb(ions.map(o=>o.x),ions.map(o=>o.y),ions.map(o=>o.q),ions.map(o=>!o.lost),N,S.eps*S.eps,cex,cey);}
+ for(let i=0;i<N;i++){const o=ions[i];
+  if(o.lost)continue;
+  const qm=o.q/o.m,e=F.E(P,o.x,o.y,t);     // field at this step's phase (lines 140-150)
+  const ex=kc&&N>1?e[0]+kc*cex[i]:e[0],ey=kc&&N>1?e[1]+kc*cey[i]:e[1];
+  let vx=o.vx+0.5*qm*ex*dt,vy=o.vy+0.5*qm*ey*dt;
+  if(B){const a=0.5*qm*B*dt,s=2*a/(1+a*a),wx=vx+vy*a,wy=vy-vx*a;vx+=wy*s;vy-=wx*s;}
+  o.vx=vx+0.5*qm*ex*dt;o.vy=vy+0.5*qm*ey*dt; // kick (line 160)
+  const r=Math.hypot(o.x,o.y);
+  if((F.wall&&$('absorb').checked&&r>=1)||!isFinite(r)||r>60*S.zm)o.lost=true;
+  push(o);
+ }
+ t+=dt;
+}
+
+/* ---------- drawing ---------- */
+let W=600,G=96;const off=document.createElement('canvas');off.width=off.height=G;const octx=off.getContext('2d'),img=octx.createImageData(G,G),buf=new Float32Array(G*G);
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=Math.round(r.width*d);cv.width=cv.height=W;
+ const m=mq.getBoundingClientRect();mq.width=Math.round(m.width*d);mq.height=Math.round(m.height*d);drawMq();}
+const sx=x=>(x/S.zm*0.5+0.5)*W, sy=y=>(0.5-y/S.zm*0.5)*W;
+const ionCol=o=>{const l=Math.max(42,Math.min(78,70-12*Math.log2(o.m)));return o.q>0?`hsl(${22-4*Math.log2(o.m)} 100% ${l}%)`:`hsl(${198+6*Math.log2(o.m)} 100% ${l}%)`;};
+
+function draw(){
+ const F=FIELDS[S.f],P=S.P,L=S.zm;
+ ctx.fillStyle='#050c18';ctx.fillRect(0,0,W,W);
+ if($('showPot').checked&&F.phi){
+  const a=[];for(let j=0;j<G;j++)for(let i=0;i<G;i++){const x=((i+0.5)/G*2-1)*L,y=(1-(j+0.5)/G*2)*L;const v=F.phi(P,x,y,t);buf[j*G+i]=v;a.push(Math.abs(v));}
+  a.sort((p,q)=>p-q);const ref=a[Math.floor(a.length*0.9)]||1e-9;phiS=Math.max(phiS*0.995,ref);
+  for(let k=0;k<G*G;k++){const v=Math.tanh(buf[k]/phiS*1.2),p=4*k;
+   if(v>0){img.data[p]=255;img.data[p+1]=138;img.data[p+2]=76;}else{img.data[p]=69;img.data[p+1]=200;img.data[p+2]=255;}
+   img.data[p+3]=Math.abs(v)*95;}
+  octx.putImageData(img,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,0,0,W,W);
+ }
+ // grid axes
+ ctx.strokeStyle='#1b2d48';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sx(0),0);ctx.lineTo(sx(0),W);ctx.moveTo(0,sy(0));ctx.lineTo(W,sy(0));ctx.stroke();
+ if($('showArr').checked){
+  const n=17;ctx.strokeStyle='#c9d6e8aa';ctx.lineWidth=Math.max(1,W/700);ctx.beginPath();
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=((i+0.5)/n*2-1)*L,y=((j+0.5)/n*2-1)*L,e=F.E(P,x,y,t),m=Math.hypot(e[0],e[1]);if(!m)continue;
+   const len=W/n*0.42*Math.min(1,0.25+Math.log10(1+m)/2),ux=e[0]/m,uy=-e[1]/m,X=sx(x),Y=sy(y),X2=X+ux*len,Y2=Y+uy*len;
+   ctx.moveTo(X,Y);ctx.lineTo(X2,Y2);ctx.moveTo(X2,Y2);ctx.lineTo(X2-ux*len*.35-uy*len*.2,Y2-uy*len*.35+ux*len*.2);}
+  ctx.stroke();
+ }
+ // electrodes
+ if(F.rods){const f=F.f(P,t),A=F===FIELDS.paul?(Math.abs(P._U)+Math.abs(P._W)):P._V*(1+Math.abs(P.dc)),rr=Math.max(0.05,Math.min(0.32,1.6/F.rods(P).length));
+  for(const[ang,s]of F.rods(P)){const v=A?f*s/A:0,cx=Math.cos(ang)*(1+rr),cy=Math.sin(ang)*(1+rr),R=rr*W/(2*L);
+   const g=ctx.createRadialGradient(sx(cx)-R*.35,sy(cy)-R*.35,R*.1,sx(cx),sy(cy),R);
+   const c=v>=0?[255,138,76]:[69,200,255],k=Math.abs(v);
+   g.addColorStop(0,`rgb(${200+55*k*(c[0]/255)|0},${190+60*k*(c[1]/255)|0},${170+80*k*(c[2]/255)|0})`);g.addColorStop(1,`rgb(${60+c[0]*0.5*k|0},${60+c[1]*0.5*k|0},${70+c[2]*0.5*k|0})`);
+   ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx(cx),sy(cy),R,0,TAU);ctx.fill();}
+  ctx.strokeStyle='#ffffff22';ctx.setLineDash([4,6]);ctx.beginPath();ctx.arc(sx(0),sy(0),W/(2*L),0,TAU);ctx.stroke();ctx.setLineDash([]);
+ }
+ if(F.charges)for(const[cx,cy,q]of F.charges(P)){const R=Math.max(6,W/70);ctx.fillStyle=q>=0?'#ff8a4c':'#45c8ff';ctx.beginPath();ctx.arc(sx(cx),sy(cy),R,0,TAU);ctx.fill();ctx.fillStyle='#0a1424';ctx.font=`700 ${R*1.6|0}px Hanken Grotesk,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q>=0?'+':'−',sx(cx),sy(cy)+1);}
+ // trails
+ ctx.lineWidth=Math.max(1,W/550);ctx.lineJoin='round';
+ for(const o of ions){if(o.n<2)continue;const Lb=o.tr.length/2,st=(o.h-o.n+Lb)%Lb;ctx.strokeStyle=ionCol(o);ctx.globalAlpha=o.lost?0.35:0.85;ctx.beginPath();
+  for(let k=0;k<o.n;k++){const i=(st+k)%Lb,X=sx(o.tr[2*i]),Y=sy(o.tr[2*i+1]);k?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}ctx.stroke();}
+ ctx.globalAlpha=1;
+ for(const o of ions){const X=sx(o.x),Y=sy(o.y),R=Math.max(4,W/110)*Math.cbrt(o.m);
+  if(o.lost){ctx.strokeStyle=ionCol(o);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X-R,Y-R);ctx.lineTo(X+R,Y+R);ctx.moveTo(X+R,Y-R);ctx.lineTo(X-R,Y+R);ctx.stroke();continue;}
+  ctx.fillStyle=ionCol(o)+'';ctx.globalAlpha=0.25;ctx.beginPath();ctx.arc(X,Y,R*2.2,0,TAU);ctx.fill();ctx.globalAlpha=1;ctx.beginPath();ctx.arc(X,Y,R,0,TAU);ctx.fill();
+  ctx.fillStyle='#050c18';ctx.font=`700 ${R*1.5|0}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.q>0?'+':'−',X,Y+1);}
+ $('tt').textContent=t.toFixed(2);$('alive').textContent=ions.filter(o=>!o.lost).length+' / '+ions.length;
+}
+
+/* ---------- Mathieu stability diagram ---------- */
+const QA=[0,1.2],AA=[-0.45,0.45],MG=[150,110];let stab=null;
+function mstable(a,q){ // Floquet trace over one period of x'' + (a - 2q cos 2ξ) x = 0
+ const n=120,h=Math.PI/n;const f=(x,xi)=>-(a-2*q*Math.cos(2*xi))*x;
+ const run=(x,v)=>{let xi=0;for(let i=0;i<n;i++){const k1x=v,k1v=f(x,xi),k2x=v+h/2*k1v,k2v=f(x+h/2*k1x,xi+h/2),k3x=v+h/2*k2v,k3v=f(x+h/2*k2x,xi+h/2),k4x=v+h*k3v,k4v=f(x+h*k3x,xi+h);x+=h/6*(k1x+2*k2x+2*k3x+k4x);v+=h/6*(k1v+2*k2v+2*k3v+k4v);xi+=h;}return[x,v];};
+ return Math.abs(run(1,0)[0]+run(0,1)[1])<2;
+}
+function buildStab(){stab=new Uint8Array(MG[0]*MG[1]);for(let j=0;j<MG[1];j++)for(let i=0;i<MG[0];i++){const q=QA[0]+(i+0.5)/MG[0]*(QA[1]-QA[0]),a=AA[1]-(j+0.5)/MG[1]*(AA[1]-AA[0]);stab[j*MG[0]+i]=mstable(a,q)?1:0;}}
+const stAt=(a,q)=>{const i=Math.floor((q-QA[0])/(QA[1]-QA[0])*MG[0]),j=Math.floor((AA[1]-a)/(AA[1]-AA[0])*MG[1]);return i>=0&&i<MG[0]&&j>=0&&j<MG[1]?stab[j*MG[0]+i]:0;};
+function drawMq(){
+ const show=S.f==='paul';$('mcard').style.display=show?'':'none';if(!show||!mq.width)return;
+ if(!stab)buildStab();const w=mq.width,h=mq.height,c=mctx,pad=34*(devicePixelRatio||1);
+ const X=q=>pad+(q-QA[0])/(QA[1]-QA[0])*(w-pad-8),Y=a=>8+(AA[1]-a)/(AA[1]-AA[0])*(h-pad-8);
+ c.fillStyle='#050c18';c.fillRect(0,0,w,h);
+ const cw=(w-pad-8)/MG[0]+1,ch=(h-pad-8)/MG[1]+1;
+ for(let j=0;j<MG[1];j++)for(let i=0;i<MG[0];i++){const sxs=stab[j*MG[0]+i],sys=stab[(MG[1]-1-j)*MG[0]+i];if(!sxs&&!sys)continue;
+  c.fillStyle=sxs&&sys?'#ffe14d':sxs?'#ff8a4c40':'#45c8ff40';c.globalAlpha=sxs&&sys?0.55:1;c.fillRect(pad+i*(cw-1),8+j*(ch-1),cw,ch);}
+ c.globalAlpha=1;c.strokeStyle='#93a8c4';c.lineWidth=1;c.beginPath();c.moveTo(pad,8);c.lineTo(pad,h-pad);c.lineTo(w-8,h-pad);c.moveTo(pad,Y(0));c.lineTo(w-8,Y(0));c.stroke();
+ const fs=12*(devicePixelRatio||1);c.fillStyle='#93a8c4';c.font=`${fs}px Hanken Grotesk,sans-serif`;c.textAlign='center';c.textBaseline='top';
+ for(const q of[0,0.4,0.8,1.2])c.fillText(q.toFixed(1),X(q),h-pad+4);c.fillText('q',w-14,h-pad+4);
+ c.textAlign='right';c.textBaseline='middle';for(const a of[-0.4,0,0.4])c.fillText(a.toFixed(1),pad-4,Y(a));c.fillText('a',pad-4,14);
+ const P=S.P;
+ for(const o of ions){const qm=o.q/o.m,aa=P.a*qm,qq=Math.abs(P.q*qm),col=ionCol(o);
+  c.fillStyle=col;c.strokeStyle=col;c.lineWidth=2*(devicePixelRatio||1);const R=5*(devicePixelRatio||1);
+  c.beginPath();c.arc(X(qq),Y(aa),R,0,TAU);c.fill();c.beginPath();c.arc(X(qq),Y(-aa),R*1.4,0,TAU);c.stroke();}
+}
+
+/* ---------- UI ---------- */
+function bind(id,key,cb,parse=parseFloat){const r=$(id),n=$(id+'N');const set=v=>{r.value=v;n.value=v;};set(S[key]);
+ const on=e=>{const v=parse(e.target.value);if(!isFinite(v))return;S[key]=v;set(v);cb&&cb();save();};r.oninput=on;n.onchange=on;return set;}
+const setters={};
+setters.bz=bind('bz','B');
+setters.st=bind('st','st',()=>{const F=FIELDS[S.f];F.pre&&F.pre(S.P);},parseInt);
+setters.spd=bind('spd','spd');
+setters.trl=bind('trl','trl',()=>initIons(),parseInt);
+setters.zm=bind('zm','zm',()=>{phiS=0;});
+setters.kc=bind('kc','kc');setters.eps=bind('eps','eps');
+
+const EXPLAIN={
+ multipole:{h:'RF multipole: ions bounce around inside a ring of rods',
+  p:['The rods alternate in sign, and their voltage flips back and forth many times per ion transit. Near the centre the field is almost zero, so the ion moves in a nearly straight line. As it gets close to the rods, the rapidly flipping field acts like a soft, springy wall and pushes it back. That is why the 1985 program draws straight strokes that bend sharply near the edge, which together make the star.',
+   'More poles (larger N) give a flatter, emptier middle and a steeper wall, so the trap behaves like a box with hard edges. With N = 2 (a quadrupole) the wall is a gentle bowl instead, and the ion swings smoothly.',
+   'Positive and negative ions are held equally well, because only the timing of the RF kick differs. Their paths separate after the first few bounces anyway: the motion is chaotic, so tiny differences grow quickly.'],
+  t:['Drop η from 0.4 to 0.3 in the 1985 scenario: the wall becomes too soft for the ion’s speed and it escapes.','Raise η to 2: the kicks get too violent to average out, and ions heat up and hit the rods.','Set N to 3 or 11 to compare a hexapole with a 22-pole.']},
+ paul:{h:'Paul trap: a saddle that spins fast enough to hold an ion',
+  p:['A quadrupole on its own is a saddle: it pushes the ion in along one direction and out along the other. Flip the voltage, and the in and out directions swap. Flipped quickly enough, the ion is pushed in a bit more than it is pushed out on average, so it gets trapped in both directions. This is the idea behind the Nobel-winning Paul trap and the quadrupole mass filter.',
+   'The stability diagram shows which settings work. q measures the RF strength and a the steady DC voltage, both divided by the ion’s mass-to-charge ratio. Inside the bright region the ion’s oscillations stay bounded; outside, they grow until it hits a rod.',
+   'Because a and q scale with charge/mass, different ions sit at different points on the same line through the origin. A mass filter is set right at the tip of the bright region, so only one mass fits and the others are thrown out. Flipping the charge swaps the roles of x and y, which is why the ring marker and the dot trade places for negative ions.'],
+  t:['Slowly raise q past about 0.91 with a = 0 and watch the ions get ejected.','In the mass-filter scenario, change the middle ion’s mass to 1.05 and see whether it survives.','Add a small a and watch the orbit flatten in one direction.']},
+ uniform:{h:'Uniform field: a constant push',
+  p:['Every ion feels the same steady force everywhere, so it speeds up in a straight line, or along a parabola if it started moving sideways. It’s like a ball thrown in gravity, except that positive and negative ions "fall" in opposite directions.',
+   'Heavier ions accelerate more slowly, which is the basis of time-of-flight mass spectrometry: release ions together, and the light ones arrive first.',
+   'Add a magnetic field B_z and the motion changes completely. Ions no longer run along the field. They loop and drift sideways at a speed E/B, in the same direction regardless of charge or mass. This is E × B drift, seen in plasmas and in the Earth’s magnetosphere.'],
+  t:['In the E × B scenario, double E_y: the drift doubles.','Set E to zero and keep B_z: pure circles, opposite senses for + and −.','Give a heavy ion and a light ion the same start and compare their loop sizes.']},
+ ac:{h:'Oscillating field: lots of shaking, little travel',
+  p:['A uniform field that flips back and forth makes the ion shake along the field line, but on average it gets nowhere, because each push is undone half a period later. How far it shakes depends on the strength of the field and falls off quickly with frequency, so light ions and slow fields give the largest swings.',
+   'Any steady drift comes from the DC part of the field, or from the moment the ion was released: an ion released at the wrong phase keeps a leftover velocity, so it slowly walks away.'],
+  t:['Set the DC part to zero and change the starting velocity: the ion only quivers around its own straight path.','Double the frequency: the quiver shrinks by a factor of four.']},
+ rot:{h:'Rotating field: ions run in circles',
+  p:['When the field direction turns steadily, the push on the ion turns with it, so the ion is swept around in a circle at the drive frequency. Positive and negative ions are pushed in opposite directions, so they sit on opposite sides of their circles at any moment.',
+   'Lighter ions get swung around in larger circles. The circle’s centre drifts with the ion’s starting velocity.'],
+  t:['Reverse the frequency sign to turn the field the other way.','Compare an ion of mass 0.5 with one of mass 2.']},
+ point:{h:'Point charge: orbits and scattering',
+  p:['A single fixed charge attracts ions of the opposite sign and repels those of the same sign, with a force that grows sharply as they get close (inverse-square law).',
+   'Attracted ions swing around the charge, or are captured into elliptical orbits like planets if they are slow enough. Repelled ions bend away, and those aimed closest bounce back the most, which is Rutherford scattering, the experiment that revealed the atomic nucleus.'],
+  t:['Flip the central charge to negative: the orange and blue ions swap behaviour.','Slow the beam down: attracted ions get captured into closed orbits.']},
+ dipole:{h:'Dipole: a pair of opposite charges',
+  p:['Each ion is pulled toward the charge of opposite sign and pushed away from the other. Far away, the two charges almost cancel, so the field is weak. Close in, it is strong and curved, which makes ions loop around one end of the dipole.'],
+  t:['Increase the separation to make the field reach farther.','Release ions on the middle line between the charges: they get pulled sideways, along the field lines.']},
+ custom:{h:'Custom field: your own formula',
+  p:['The default standing wave shows the ponderomotive force: in a strong oscillating field, an ion is gently pushed toward places where the field is weaker. It doesn’t matter whether the ion is positive or negative, so both settle around the nodes (x = 0 and x = 1). This is the same effect that makes RF traps work.'],
+  t:['Raise k above about 4: the push becomes too violent to average out and the ions break free.','Try a static field, such as E_x = -k*x for a harmonic trap that only holds positive ions.']}
+};
+function explain(){const e=EXPLAIN[S.f];if(!e)return;$('exNow').innerHTML=`<h4>${e.h}</h4><div>${e.p.map(x=>`<p>${x}</p>`).join('')}</div><div class="try"><b>Try this</b><ul>${e.t.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;}
+function buildParams(){
+ const F=FIELDS[S.f];
+ $('fparams').innerHTML=F.p.map(([k,l,mn,mx,st])=>`<label class="row"><span>${l}</span><input type="range" id="p_${k}" min="${mn}" max="${mx}" step="${st}" value="${S.P[k]}"><input type="number" id="p_${k}N" step="${st}" value="${S.P[k]}"></label>`).join('')+
+  (F.custom?`<label class="note" for="cxf">Eₓ(x, y, t) =</label><textarea id="cxf" rows="2"></textarea><label class="note" for="cyf">E_y(x, y, t) =</label><textarea id="cyf" rows="2"></textarea><p class="note" id="cerr"></p>`:'');
+ for(const[k]of F.p){const on=e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S.P[k]=k==='N'?Math.round(v):v;$('p_'+k).value=S.P[k];$('p_'+k+'N').value=S.P[k];F.pre&&F.pre(S.P);phiS=0;drawMq();save();};$('p_'+k).oninput=on;$('p_'+k+'N').onchange=on;}
+ if(F.custom){$('cxf').value=S.cx;$('cyf').value=S.cy;const on=()=>{S.cx=$('cxf').value;S.cy=$('cyf').value;$('cerr').textContent=compileCustom();save();};$('cxf').oninput=on;$('cyf').oninput=on;$('cerr').textContent=compileCustom();}
+ $('fnote').textContent=F.note;explain();if(keepExp)keepExp=false;else if(typeof buildExp==='function')buildExp();F.pre&&F.pre(S.P);drawMq();
+}
+function setField(f,P){S.f=f;const F=FIELDS[f];S.P={};for(const[k,,mn,mx]of F.p)S.P[k]=P&&k in P?P[k]:Math.max(mn,Math.min(mx,0.5*(mn+mx)));if(f==='multipole'&&!(P&&'N'in P))S.P.N=4;phiS=0;buildParams();}
+
+function buildIons(){
+ const keys=['q','m','x','y','vx','vy'];
+ $('ptab').tBodies[0].innerHTML=S.I.map((p,i)=>`<tr><td class="sw"><i style="background:${ionCol(p)}"></i></td>${keys.map(k=>`<td><input type="number" step="${k==='q'?1:k==='m'?0.1:0.05}" data-i="${i}" data-k="${k}" value="${p[k]}" aria-label="ion ${i+1} ${k}"></td>`).join('')}<td><button data-del="${i}" aria-label="Remove ion ${i+1}">×</button></td></tr>`).join('');
+}
+$('ptab').addEventListener('change',e=>{const el=e.target;if(!el.dataset.k)return;let v=parseFloat(el.value);if(!isFinite(v))return;if(el.dataset.k==='m'&&v<=0)v=0.01;if(el.dataset.k==='q'&&v===0)v=1;S.I[+el.dataset.i][el.dataset.k]=v;buildIons();initIons();drawMq();save();});
+$('ptab').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===undefined)return;S.I.splice(+d,1);buildIons();initIons();drawMq();save();});
+const addIon=(q,x=0,y=0.2,vx=0.2,vy=0)=>{S.I.push(ion(q,1,+x.toFixed(3),+y.toFixed(3),vx,vy));buildIons();const o=S.I.at(-1),tr=new Float32Array(2*Math.max(2,S.trl)),k={...o,tr,n:0,h:0,lost:false};ions.push(k);push(k);drawMq();save();};
+$('addP').onclick=()=>addIon(1,(Math.random()-.5)*S.zm*.6,(Math.random()-.5)*S.zm*.6);
+$('addN').onclick=()=>addIon(-1,(Math.random()-.5)*S.zm*.6,(Math.random()-.5)*S.zm*.6);
+$('clrP').onclick=()=>{S.I=[];buildIons();initIons();drawMq();save();};
+$('cloud').onclick=()=>{const R=Math.min(0.4,S.zm*0.3);for(let i=0;i<16;i++){const r=R*Math.sqrt(Math.random()),a=Math.random()*TAU;S.I.push(ion(i%2?-1:1,[0.5,1,2][i%3],+(r*Math.cos(a)).toFixed(3),+(r*Math.sin(a)).toFixed(3),+((Math.random()-.5)*0.4).toFixed(3),+((Math.random()-.5)*0.4).toFixed(3)));}S.trl=Math.min(S.trl,3000);setters.trl(S.trl);buildIons();initIons();drawMq();save();};
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=((e.clientX-r.left)/r.width*2-1)*S.zm,y=(1-(e.clientY-r.top)/r.height*2)*S.zm;addIon($('dropNeg').checked?-1:1,x,y,0,0);});
+
+$('ftype').innerHTML=Object.entries(FIELDS).map(([k,F])=>`<option value="${k}">${F.label}</option>`).join('');
+$('ftype').onchange=e=>{setField(e.target.value);initIons();save();};
+$('preset').innerHTML='<option value="">Choose a scenario…</option>'+PRESETS.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
+function loadPreset(i){const p=PRESETS[i];S.B=p.B;S.kc=p.kc||0;S.eps=p.eps||0.02;S.st=p.st;S.spd=p.spd;S.trl=p.trl;S.zm=p.zm;S.I=p.I.map(o=>({...o}));if(p.cx){S.cx=p.cx;S.cy=p.cy;}
+ for(const k of['bz','st','spd','trl','zm','kc','eps'])setters[k](S[{bz:'B'}[k]||k]);$('ftype').value=p.f;setField(p.f,p.P);$('pnote').textContent=p.note;$('preset').value=String(i);buildIons();initIons();save();}
+$('preset').onchange=e=>{if(e.target.value!=='')loadPreset(+e.target.value);};
+
+$('play').onclick=()=>{running=!running;$('play').textContent=running?'Pause':'Play';};
+$('reset').onclick=()=>initIons();
+$('clr').onclick=()=>{for(const o of ions){o.n=0;push(o);}};
+$('step').onclick=()=>{for(let i=0;i<S.st;i++)stepAll();draw();};
+for(const id of['showPot','showArr','absorb'])$(id).onchange=()=>draw();
+
+function save(){try{localStorage.setItem('ionlab1',JSON.stringify(S));}catch(e){}}
+let acc=0,last=performance.now();
+function frame(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
+ if(running){acc+=dt*S.spd*S.st;let n=Math.floor(acc);acc-=n;n=Math.min(n,20000);for(let i=0;i<n;i++)stepAll();drawMq.tick=(drawMq.tick||0)+1;if(S.f==='paul'&&drawMq.tick%30===0)drawMq();}
+ draw();requestAnimationFrame(frame);}
+
+/* ---------- experiments (parameter sweeps) ---------- */
+const XDEF={paul:{a:'-0.2:0.3:11',q:'0.1:1:10'},multipole:{N:'2,3,4,6,8',eta:'0.1:2:12'}};
+let X=null; // running job
+function parseVals(str,isInt){str=String(str).trim();let v;
+ if(str.includes(':')){const[a,b,n]=str.split(':').map(Number);const c=Math.max(1,Math.round(n||1));v=Array.from({length:c},(_,i)=>c===1?a:a+(b-a)*i/(c-1));}
+ else v=str.split(/[,;\s]+/).filter(Boolean).map(Number);
+ v=v.filter(isFinite).map(x=>isInt?Math.round(x):+x.toPrecision(6));return[...new Set(v)];}
+function buildExp(){
+ const F=FIELDS[S.f];$('xfield').textContent='('+F.label+')';
+ const rows=[...F.p.map(([k,l,mn,mx])=>({k,l,def:(XDEF[S.f]||{})[k]||(k===F.p[0][0]?`${mn}:${mx}:6`:String(S.P[k]))})),{k:'B',l:'Magnetic field B_z',def:String(S.B)},{k:'kc',l:'Coulomb strength k',def:S.kc?String(S.kc):'0,0.0002,0.0005,0.001'},{k:'n',l:'Ions per species (density)',def:'10,20,40'}];
+ const on=new Set(Object.keys(XDEF[S.f]||{[F.p[0][0]]:1}));
+ $('xpar').tBodies[0].innerHTML=rows.map(r=>`<tr><td><input type="checkbox" id="xs_${r.k}" ${on.has(r.k)?'checked':''} aria-label="Sweep ${r.l}"></td><td>${r.l}</td><td><input type="text" id="xv_${r.k}" value="${r.def}" aria-label="Values for ${r.l}"></td></tr>`).join('');
+ xInfo();$('xpar').oninput=xInfo;
+}
+function xSetup(){
+ const F=FIELDS[S.f],keys=[...F.p.map(p=>p[0]),'B','kc','n'],sw=[];
+ for(const k of keys){if(!$('xs_'+k).checked)continue;const v=parseVals($('xv_'+k).value,k==='N'||k==='n').filter(v=>k!=='n'||v>=1).filter(v=>k!=='kc'||v>=0);if(v.length)sw.push({k,v});}
+ let combos=[{}];for(const s of sw)combos=combos.flatMap(c=>s.v.map(v=>({...c,[s.k]:v})));
+ const sp=$('xsp').value.split(',').map(x=>x.trim().split('/').map(Number)).filter(a=>isFinite(a[0])&&a[0]!==0).map(([q,m])=>({q,m:isFinite(m)&&m>0?m:1}));
+ const n=Math.max(1,Math.min(2000,+$('xn').value||1)),T=Math.max(1,+$('xT').value||1);
+ const kc=S.kc,eps=S.eps,steps=combos.reduce((a,c)=>{const N=sp.length*(c.n??n),k=c.kc??kc;return a+N*(k?Math.max(1,N/4):1)*T*S.st;},0);
+ return{f:S.f,P0:{...S.P},st:S.st,kc,eps,sw,combos,sp,n,T,R0:+$('xr').value||0,v0:+$('xv').value||0,Rl:+$('xR').value||1,seed:+$('xseed').value||1,steps};
+}
+function xInfo(){const s=xSetup();$('xinfo').textContent=`${s.combos.length} combinations × ${s.T*S.st} steps each, about ${(s.steps/1e6).toFixed(1)} million ion-steps`+(s.combos.some(c=>c.kc??s.kc)?' (interactions on)':'')+(s.steps>3e9?' (too many, please reduce)':s.steps>3e8?' (this will take a while)':'');}
+function rng(seed){let a=seed>>>0||1;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function ensemble(s){const r=rng(s.seed),g=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(TAU*r()),out=[];
+ for(const p of s.sp)for(let i=0;i<s.n;i++){const rr=s.R0*Math.sqrt(r()),a=TAU*r();out.push({q:p.q,m:p.m,x:rr*Math.cos(a),y:rr*Math.sin(a),vx:s.v0*g(),vy:s.v0*g()});}return out;}
+function* simEns(F,P,B,ens,T,Rl,st,kc,eps){ // all ions together; yields once per step
+ const N=ens.length,dt=1/st,n=T*st,n9=Math.floor(n*0.9),R2=Rl*Rl,eps2=eps*eps;
+ const x=new Float64Array(N),y=new Float64Array(N),vx=new Float64Array(N),vy=new Float64Array(N),q=new Float64Array(N),m=new Float64Array(N),al=new Uint8Array(N),
+  tl=new Float64Array(N),ke=new Float64Array(N),r2=new Float64Array(N),ex=new Float64Array(N),ey=new Float64Array(N);
+ ens.forEach((o,i)=>{x[i]=o.x;y[i]=o.y;vx[i]=o.vx;vy[i]=o.vy;q[i]=o.q;m[i]=o.m;al[i]=1;tl[i]=T;});
+ let t=0,c=0,live=N;
+ for(let s=0;s<n&&live;s++){
+  for(let i=0;i<N;i++)if(al[i]){x[i]+=vx[i]*dt;y[i]+=vy[i]*dt;}
+  if(kc&&live>1)coulomb(x,y,q,al,N,eps2,ex,ey);
+  const late=s>=n9;if(late)c++;
+  for(let i=0;i<N;i++){if(!al[i])continue;const qm=q[i]/m[i],e=F.E(P,x[i],y[i],t),Ex=kc?e[0]+kc*ex[i]:e[0],Ey=kc?e[1]+kc*ey[i]:e[1];
+   let ux=vx[i]+0.5*qm*Ex*dt,uy=vy[i]+0.5*qm*Ey*dt;
+   if(B){const a=0.5*qm*B*dt,s2=2*a/(1+a*a),wx=ux+uy*a,wy=uy-ux*a;ux+=wy*s2;uy-=wx*s2;}
+   vx[i]=ux+0.5*qm*Ex*dt;vy[i]=uy+0.5*qm*Ey*dt;
+   const rr=x[i]*x[i]+y[i]*y[i];if(!(rr<R2)){al[i]=0;tl[i]=t+dt;live--;continue;}
+   if(late){ke[i]+=0.5*m[i]*(vx[i]*vx[i]+vy[i]*vy[i]);r2[i]+=rr;}}
+  t+=dt;yield 1;}
+ return ens.map((o,i)=>al[i]?{lost:false,tl:T,ke:ke[i]/c,r2:r2[i]/c}:{lost:true,tl:tl[i]});
+}
+function* xJob(s){
+ const F=FIELDS[s.f];
+ for(const c of s.combos){const P={...s.P0,...c};delete P.B;delete P.kc;delete P.n;{const sv=S.st;S.st=s.st;F.pre&&F.pre(P);S.st=sv;}
+  const B='B'in c?c.B:S.B,kc=c.kc??s.kc,n=c.n??s.n,ens=ensemble({...s,n}),ke0=ens.reduce((a,o)=>a+0.5*o.m*(o.vx*o.vx+o.vy*o.vy),0)/ens.length;
+  const rs=yield* simEns(F,P,B,ens,s.T,s.Rl,s.st,kc,s.eps);
+  const sp=s.sp.map(()=>({kept:0,tl:0})),acc={kept:0,ke:0,r2:0};
+  rs.forEach((r,i)=>{const k=sp[Math.floor(i/n)];if(r.lost)k.tl+=r.tl;else{k.kept++;acc.kept++;acc.ke+=r.ke;acc.r2+=r.r2;}});
+  X.res.push({c,B,n,frac:acc.kept/ens.length,sp:sp.map(k=>k.kept/n),tl:sp.map(k=>k.kept===n?null:k.tl/(n-k.kept)),gain:acc.kept&&ke0>1e-9?acc.ke/acc.kept/ke0:null,rms:acc.kept?Math.sqrt(acc.r2/acc.kept):null});}
+}
+function xRun(){
+ if(X)return;const s=xSetup();if(!s.combos.length||!s.sp.length){$('xinfo').textContent='Nothing to run: check the values and species.';return;}
+ if(s.steps>3e9){xInfo();return;}
+ X={s,res:[],it:xJob(s),done:0,total:s.combos.length*s.T*s.st,f:S.f,t0:performance.now()};
+ $('xrun').disabled=true;$('xstop').disabled=false;$('xcsv').disabled=true;$('xres').hidden=true;
+ const tick=()=>{if(!X)return;const end=performance.now()+30;let r;while(performance.now()<end){r=X.it.next();if(r.done)break;X.done++;}
+  $('xbar').style.width=(100*X.done/X.total)+'%';$('xinfo').textContent=`Running… ${X.res.length} of ${X.s.combos.length} combinations done`;
+  if(r&&r.done){xFinish(false);}else setTimeout(tick,0);};
+ tick();
+}
+function xFinish(stopped){const J=X;X=null;$('xrun').disabled=false;$('xstop').disabled=true;if(!J.res.length){$('xinfo').textContent='Stopped before any combination finished.';return;}
+ $('xinfo').textContent=`${stopped?'Stopped after':'Finished'} ${J.res.length} combinations in ${((performance.now()-J.t0)/1000).toFixed(1)} s.`;xShow(J);$('xcsv').disabled=false;}
+const fmt=v=>v==null?'–':Math.abs(v)>=100||Number.isInteger(v)?String(+v.toFixed(2)):String(+v.toPrecision(3));
+const pname=k=>k==='B'?'B_z':k==='kc'?'Coulomb k':k==='n'?'Ions per species':(FIELDS[X_last.f].p.find(p=>p[0]===k)||[k,k])[1];
+let X_last=null;
+function xRank(J){return[...J.res].sort((a,b)=>b.frac-a.frac||(a.gain??1e9)-(b.gain??1e9)||(a.rms??1e9)-(b.rms??1e9));}
+function xShow(J){
+ X_last=J;const R=xRank(J),sw=J.s.sw,b=R[0];$('xres').hidden=false;
+ $('xbest').textContent=`Most stable: ${sw.map(s=>pname(s.k)+' = '+fmt(b.c[s.k])).join(', ')||'current settings'}, keeping ${Math.round(b.frac*100)}% of ions`+(b.gain!=null?` with energy gain ×${fmt(b.gain)}`:'');
+ // visual
+ if(sw.length===2){const[A,Bs]=sw;$('xviz').innerHTML=`<p class="note">Share of ions stored (bright = all stored). Click a cell to load it.</p><canvas id="xmap"></canvas>`;drawMap(J,A,Bs);}
+ else if(sw.length===1){const A=sw[0];$('xviz').innerHTML=`<p class="note">Share of ions stored, by ${pname(A.k)}. Orange: positive species, blue: negative.</p>`+J.res.map((r,i)=>`<div class="brow"><span>${fmt(r.c[A.k])}</span><div>${J.s.sp.map((p,j)=>`<i style="width:${r.sp[j]*100}%;background:${p.q>0?'var(--pos)':'var(--neg)'}"></i>`).join('')}</div><b>${Math.round(r.frac*100)}%</b></div>`).join('');}
+ else $('xviz').innerHTML='';
+ const spH=J.s.sp.map(p=>`<th>Stored ${p.q>0?'+':''}${p.q}/${p.m}</th>`).join('');
+ $('xtab').innerHTML=`<thead><tr><th>Rank</th>${sw.map(s=>`<th>${pname(s.k)}</th>`).join('')}<th>Stored</th>${spH}<th>Energy gain</th><th>RMS radius</th><th></th></tr></thead><tbody>`+
+  R.slice(0,200).map((r,i)=>`<tr${i===0?' class="best"':''}><td>${i+1}</td>${sw.map(s=>`<td>${fmt(r.c[s.k])}</td>`).join('')}<td><b>${Math.round(r.frac*100)}%</b></td>${r.sp.map(v=>`<td>${Math.round(v*100)}%</td>`).join('')}<td>${r.gain==null?'–':'×'+fmt(r.gain)}</td><td>${fmt(r.rms)}</td><td><button data-load="${J.res.indexOf(r)}">Load</button></td></tr>`).join('')+'</tbody>'+(R.length>200?`<caption class="note">Top 200 of ${R.length} shown; the CSV has all.</caption>`:'');
+}
+function drawMap(J,A,Bs){const c=$('xmap'),d=devicePixelRatio||1,w=c.clientWidth||600,h=Math.min(420,Math.max(220,w*0.55));c.style.height=h+'px';c.width=w*d;c.height=h*d;
+ const g=c.getContext('2d');g.scale(d,d);const L=64,Bt=34,pw=w-L-10,ph=h-Bt-10,nx=A.v.length,ny=Bs.v.length,cw=pw/nx,ch=ph/ny;
+ g.fillStyle='#050c18';g.fillRect(0,0,w,h);
+ for(const r of J.res){const i=A.v.indexOf(r.c[A.k]),j=Bs.v.indexOf(r.c[Bs.k]);const f=r.frac;
+  g.fillStyle=f===0?'#0d1a2e':`rgb(${30+225*f|0},${50+175*f|0},${90-13*f|0})`;g.fillRect(L+i*cw+0.5,10+(ny-1-j)*ch+0.5,cw-1,ch-1);
+  if(cw>34&&ch>16){g.fillStyle=f>0.6?'#111':'#e8f0fa';g.font='12px Hanken Grotesk,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(Math.round(f*100),L+(i+0.5)*cw,10+(ny-0.5-j)*ch);}}
+ const b=xRank(J)[0],bi=A.v.indexOf(b.c[A.k]),bj=Bs.v.indexOf(b.c[Bs.k]);g.strokeStyle='#ffe14d';g.lineWidth=2;g.strokeRect(L+bi*cw+1,10+(ny-1-bj)*ch+1,cw-2,ch-2);
+ g.fillStyle='#93a8c4';g.font='13px Hanken Grotesk,sans-serif';g.textAlign='center';g.textBaseline='top';const sx=Math.ceil(nx/10),sy=Math.ceil(ny/10);
+ A.v.forEach((v,i)=>{if(i%sx===0)g.fillText(fmt(v),L+(i+0.5)*cw,h-Bt+4);});g.fillText(pname(A.k)+' →',L+pw/2,h-16);
+ g.textAlign='right';g.textBaseline='middle';Bs.v.forEach((v,j)=>{if(j%sy===0)g.fillText(fmt(v),L-6,10+(ny-0.5-j)*ch);});
+ g.save();g.translate(12,10+ph/2);g.rotate(-Math.PI/2);g.textAlign='center';g.fillText(pname(Bs.k)+' →',0,0);g.restore();
+ c.onclick=e=>{const r=c.getBoundingClientRect(),i=Math.floor((e.clientX-r.left-L)/cw),j=ny-1-Math.floor((e.clientY-r.top-10)/ch);const k=J.res.findIndex(x=>x.c[A.k]===A.v[i]&&x.c[Bs.k]===Bs.v[j]);if(k>=0)xLoad(k);};
+}
+function xLoad(k){const J=X_last,r=J.res[k];$('ftype').value=J.f;
+ const P={...J.s.P0};for(const[key,v]of Object.entries(r.c))if(!['B','kc','n'].includes(key))P[key]=v;S.B='B'in r.c?r.c.B:S.B;setters.bz(S.B);S.kc=r.c.kc??J.s.kc;S.eps=J.s.eps;setters.kc(S.kc);setters.eps(S.eps);keepExp=true;setField(J.f,P);
+ const nn=r.n,ens=ensemble({...J.s,n:nn}),full=S.kc>0&&ens.length<=200;S.I=J.s.sp.flatMap((p,j)=>ens.slice(j*nn,j*nn+(full?nn:Math.min(nn,4)))).map(o=>({q:o.q,m:o.m,x:+o.x.toFixed(3),y:+o.y.toFixed(3),vx:+o.vx.toFixed(3),vy:+o.vy.toFixed(3)}));
+ if(full){S.trl=Math.min(S.trl,400);setters.trl(S.trl);}buildIons();initIons();$('pnote').textContent='Loaded from the experiment: '+(J.s.sw.map(s=>pname(s.k)+' = '+fmt(r.c[s.k])).join(', ')||'current settings')+(full?'. Showing the whole interacting ensemble.':'. Showing the first ions of the same ensemble.');$('preset').value='';save();running=true;$('play').textContent='Pause';
+ $('stage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+let keepExp=false;
+$('xtab').addEventListener('click',e=>{const k=e.target.dataset.load;if(k!==undefined)xLoad(+k);});
+$('xrun').onclick=xRun;$('xstop').onclick=()=>{if(X)xFinish(true);};
+for(const id of['xsp','xn','xr','xv','xT','xR','xseed'])$(id).oninput=xInfo;
+$('xcsv').onclick=async()=>{const J=X_last,sw=J.s.sw,R=xRank(J);
+ const head=['rank',...sw.map(s=>s.k),'stored',...J.s.sp.map(p=>`stored_${p.q}/${p.m}`),...J.s.sp.map(p=>`mean_loss_time_${p.q}/${p.m}`),'energy_gain','rms_radius'];
+ const csv=[head.join(','),...R.map((r,i)=>[i+1,...sw.map(s=>r.c[s.k]),r.frac.toFixed(4),...r.sp.map(v=>v.toFixed(4)),...r.tl.map(v=>v==null?'':v.toFixed(3)),r.gain==null?'':r.gain.toFixed(4),r.rms==null?'':r.rms.toFixed(4)].join(','))].join('\n');
+ const box=$('xcsvbox');box.value=csv;try{await navigator.clipboard.writeText(csv);$('xcsv').textContent='Copied';setTimeout(()=>$('xcsv').textContent='Copy results as CSV',1500);}catch(e){box.hidden=false;box.select();$('xcsv').textContent='Copy blocked: select the text below';}};
+
+/* ================= Paper tab: Asvany & Schlemmer 2009 ================= */
+const PC=[['r0','Inner radius r₀ (mm)',5],['n','Multipolarity n',11],['mu','Ion mass (u)',4],['f','RF frequency (MHz)',17],['V0','RF amplitude V₀ (V)',15],['mbu','Buffer gas mass (u)',4],['Tb','Buffer gas temperature (K)',18],['R','Collision rate (1/s)',1e5],['ncoll','Collisions per run',10000],['seed','Random seed',1]];
+$('pcond').innerHTML=PC.map(([k,l,v])=>`<label class="row2"><span>${l}</span><input type="number" id="pc_${k}" value="${v}" step="any"></label>`).join('');
+const cond=()=>{const o={};for(const[k]of PC)o[k]=+$('pc_'+k).value;return{n:Math.round(o.n),V0:o.V0,f:o.f*1e6,r0:o.r0*1e-3,mu:o.mu,mbu:o.mbu,Tb:o.Tb,R:o.R,ncoll:Math.max(100,Math.round(o.ncoll)),seed:Math.round(o.seed)||1,spr:50};};
+const KB_=1.380649e-23,U_=1.66053906660e-27;
+// worker pool
+const NW=Math.max(1,Math.min(8,(navigator.hardwareConcurrency||4)-1));$('pcores').textContent=NW;
+let pool=[],pq=[],pid=0,pgen=0,wurl=null;const pending=new Map();
+function mkW(){const w=new Worker(wurl);w.busy=null;w.onmessage=e=>{const d=e.data,j=pending.get(d.id);if(!j)return;
+ if('progress'in d){j.onp&&j.onp(d.progress);return;}pending.delete(d.id);w.busy=null;d.error?j.rej(new Error(d.error)):j.res(d.result);pump();};return w;}
+try{wurl=URL.createObjectURL(new Blob([$('engsrc').textContent],{type:'text/javascript'}));for(let i=0;i<NW;i++)pool.push(mkW());}
+catch(e){pool=null;window._API=new Function('self','module',$('engsrc').textContent+';return API;')({},undefined);$('pcores').textContent='1 (main)';}
+function pump(){if(!pool){while(pq.length){const j=pq.shift();setTimeout(()=>{try{j.res(window._API[j.fn](j.args,j.onp));}catch(e){j.rej(e);}},0);}return;}
+ for(const w of pool){if(w.busy||!pq.length)continue;const j=pq.shift();w.busy=j;pending.set(j.id,j);w.postMessage({id:j.id,fn:j.fn,args:j.args});}}
+const job=(fn,args,onp)=>new Promise((res,rej)=>{pq.push({id:++pid,fn,args,onp,res,rej});pump();});
+$('pstop').onclick=()=>{pgen++;const q=pq;pq=[];q.forEach(j=>j.rej(new Error('stopped')));
+ if(pool)pool=pool.map(w=>{if(!w.busy)return w;const j=w.busy;pending.delete(j.id);w.terminate();j.rej(new Error('stopped'));return mkW();});
+ $('pstat').textContent='Stopped.';$('pbar').style.width='0%';};
+
+// plotting
+const COL={0:'#9fb0c8',2:'#ff5c5c',3:'#5ee07a',4:'#6b8cff',8:'#ff6bd5',11:'#45c8ff',16:'#f2f2f2'};
+const ncol=n=>COL[n]||`hsl(${n*47%360} 90% 65%)`;
+function plot(cv,cfg){cv._cfg=cfg;drawPlot(cv);}
+function drawPlot(cv){const cfg=cv._cfg;if(!cfg)return;const d=devicePixelRatio||1,w=cv.clientWidth||600,h=Math.round(Math.min(440,Math.max(260,w*0.55)));cv.style.height=h+'px';cv.width=w*d;cv.height=h*d;
+ const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.fillStyle='#050c18';g.fillRect(0,0,w,h);
+ const L=62,Rm=12,Tp=12,B=44,pw=w-L-Rm,ph=h-Tp-B,[x0,x1]=cfg.xr,[y0,y1]=cfg.yr,lx=cfg.xlog,ly=cfg.ylog;
+ const tx=v=>lx?Math.log10(v):v,ty=v=>ly?Math.log10(v):v,X=v=>L+(tx(v)-tx(x0))/(tx(x1)-tx(x0))*pw,Y=v=>Tp+ph-(ty(v)-ty(y0))/(ty(y1)-ty(y0))*ph;
+ g.font='13px Hanken Grotesk,sans-serif';g.fillStyle='#93a8c4';g.strokeStyle='#1b2d48';g.lineWidth=1;
+ const ticks=(a,b,log)=>{if(log){const t=[];for(let e=Math.ceil(Math.log10(a)-1e-9);e<=Math.log10(b)+1e-9;e++)t.push(10**e);return t;}const st=10**Math.floor(Math.log10((b-a)/5)),m=[1,2,5,10].find(k=>(b-a)/(st*k)<=7)*st,t=[];for(let v=Math.ceil(a/m)*m;v<=b+1e-9;v+=m)t.push(+v.toPrecision(6));return t;};
+ const lab=(v,log)=>log?(v>=1e3||v<1e-2?'1e'+Math.round(Math.log10(v)):String(v)):String(v);
+ g.textAlign='center';g.textBaseline='top';for(const v of ticks(x0,x1,lx)){const x=X(v);g.beginPath();g.moveTo(x,Tp);g.lineTo(x,Tp+ph);g.stroke();g.fillText(lab(v,lx),x,Tp+ph+5);}
+ g.textAlign='right';g.textBaseline='middle';for(const v of ticks(y0,y1,ly)){const y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.fillText(lab(v,ly),L-6,y);}
+ g.textAlign='center';g.textBaseline='bottom';g.fillText(cfg.xl,L+pw/2,h-2);g.save();g.translate(14,Tp+ph/2);g.rotate(-Math.PI/2);g.textBaseline='middle';g.fillText(cfg.yl,0,0);g.restore();
+ g.save();g.beginPath();g.rect(L,Tp,pw,ph);g.clip();
+ for(const s of cfg.series){const P=s.pts.filter(p=>p&&isFinite(p[1])&&(!ly||p[1]>0)&&(!lx||p[0]>0));g.strokeStyle=s.c;g.fillStyle=s.c;g.lineWidth=s.lw||2;g.setLineDash(s.dash?[6,5]:[]);
+  if(s.sticks){for(const p of P){g.beginPath();g.moveTo(X(p[0]),Y(Math.max(y0,ly?y0:0)));g.lineTo(X(p[0]),Y(p[1]));g.stroke();}}
+  else if(s.line!==false&&P.length>1){g.beginPath();P.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke();}
+  g.setLineDash([]);if(s.mk)for(const p of P){const x=X(p[0]),y=Y(p[1]);if(p[2]){g.lineWidth=1;g.beginPath();g.moveTo(x,Y(Math.max(ly?y0:-1e300,p[1]-p[2])));g.lineTo(x,Y(p[1]+p[2]));g.stroke();}
+   g.beginPath();g.arc(x,y,s.mk==='o'?4.5:3.5,0,TAU);if(s.mk==='o'){g.lineWidth=2;g.stroke();}else g.fill();}}
+ g.restore();
+ // legend
+ let lx2=L+10,ly2=Tp+8;g.textAlign='left';g.textBaseline='middle';g.font='13px Hanken Grotesk,sans-serif';
+ for(const s of cfg.series){if(!s.name)continue;const tw=g.measureText(s.name).width+34;if(lx2+tw>L+pw){lx2=L+10;ly2+=18;}
+  g.fillStyle='#050c18cc';g.fillRect(lx2-3,ly2-8,tw,16);g.strokeStyle=s.c;g.fillStyle=s.c;g.lineWidth=2;g.setLineDash(s.dash?[4,3]:[]);g.beginPath();g.moveTo(lx2,ly2);g.lineTo(lx2+18,ly2);g.stroke();g.setLineDash([]);
+  if(s.mk){g.beginPath();g.arc(lx2+9,ly2,3.5,0,TAU);s.mk==='o'?g.stroke():g.fill();}g.fillStyle='#c9d6e8';g.fillText(s.name,lx2+24,ly2);lx2+=tw+8;}
+}
+const proObs=new ResizeObserver(es=>{for(const e of es)drawPlot(e.target);});document.querySelectorAll('canvas.plot').forEach(c=>proObs.observe(c));
+const st=(k,t)=>{const el=document.querySelector(`[data-st="${k}"]`);if(el)el.textContent=t;};
+const f1=v=>v==null||!isFinite(v)?'–':v.toFixed(1);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+async function runMany(key,list,onEach){let done=0;st(key,`Running 0 / ${list.length}…`);const g0=pgen;
+ const ps=list.map(([fn,args],i)=>job(fn,args).then(r=>{if(pgen!==g0)return;done++;st(key,`Running ${done} / ${list.length}…`);onEach&&onEach(i,r);return r;}));
+ try{const r=await Promise.all(ps);st(key,`Done (${list.length} runs).`);return r;}catch(e){st(key,'Stopped.');throw e;}}
+
+// ---- Fig 3
+const TRN=[2,4,8,11];$('ptraj').innerHTML=TRN.map(n=>`<figure><canvas id="ptr${n}"></canvas><figcaption>n = ${n} (${2*n}-pole)</figcaption></figure>`).join('');
+function drawTraj(n,pts){const cv=$('ptr'+n),d=devicePixelRatio||1,w=cv.clientWidth||200;cv.width=cv.height=w*d;const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);
+ const G=80,im=g.createImageData(G,G);for(let j=0;j<G;j++)for(let i=0;i<G;i++){const x=(i/G*2-1)*1.15,y=(1-j/G*2)*1.15,r=Math.hypot(x,y),v=r<1?r**n*Math.cos(n*Math.atan2(y,x)):0,p=4*(j*G+i);
+  if(v>0){im.data[p]=255;im.data[p+1]=138;im.data[p+2]=76;}else{im.data[p]=69;im.data[p+1]=200;im.data[p+2]=255;}im.data[p+3]=r<1?Math.abs(v)*150:0;}
+ const off=document.createElement('canvas');off.width=off.height=G;off.getContext('2d').putImageData(im,0,0);g.fillStyle='#050c18';g.fillRect(0,0,w,w);g.drawImage(off,0,0,w,w);
+ const S=x=>(x/1.15*0.5+0.5)*w;for(let k=0;k<2*n;k++){const a=k*Math.PI/n,rr=Math.min(0.12,0.9/n);g.fillStyle=k%2?'#45c8ff':'#ff8a4c';g.beginPath();g.arc(S(Math.cos(a)*(1+rr)),w-S(Math.sin(a)*(1+rr)),rr*w/2.3,0,TAU);g.fill();}
+ if(pts){g.strokeStyle='#ffe14d';g.lineWidth=1.2;g.beginPath();for(let i=0;i<pts.length;i+=2){const x=S(pts[i]),y=w-S(pts[i+1]);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}}
+const trajPts={};const trObs=new ResizeObserver(()=>TRN.forEach(n=>drawTraj(n,trajPts[n])));TRN.forEach(n=>trObs.observe($('ptr'+n)));
+async function runF3(){const c=cond();await runMany('f3',TRN.map(n=>['runTraj',{...c,n,f:5e6,T:c.Tb,time:150e-6,seed:c.seed+n}]),(i,r)=>{trajPts[TRN[i]]=r;drawTraj(TRN[i],r);});}
+
+// ---- Fig 4
+const F4N=[2,3,4,8,11,16];
+async function runF4(){const c=cond(),E0=1.5*KB_*c.Tb,res={};
+ const draw=()=>{plot($('pf4'),{xr:[0,3],yr:[1e-4,1],ylog:true,xl:'kinetic energy E/E₀',yl:'probability',series:F4N.filter(n=>res[n]&&res[n].hist).map(n=>({name:'n='+n,c:ncol(n),lw:1.3,pts:res[n].hist.filter((p,i)=>i%3===0).map((p,i)=>[(i+0.5)/200*3,(res[n].hist[3*i]+res[n].hist[3*i+1]+res[n].hist[3*i+2])/3])}))});
+  $('pf4t').innerHTML='<thead><tr><th>n</th><th>Mean energy ⟨E⟩/E₀ (paper: 1)</th><th>Peak position</th></tr></thead><tbody>'+F4N.filter(n=>res[n]).map(n=>{const r=res[n];if(r.lost)return`<tr><td>${n}</td><td colspan="2">ion reached the rods</td></tr>`;const pk=r.hist.indexOf(Math.max(...r.hist));return`<tr><td>${n}</td><td>${r.meanE.toFixed(3)}</td><td>${((pk+0.5)/200).toFixed(3)}</td></tr>`;}).join('')+'</tbody>';};
+ await runMany('f4',F4N.map(n=>['runE',{...c,n,E0,periods:60000}]),(i,r)=>{res[F4N[i]]=r;draw();});}
+
+// ---- Fig 5
+const F5M=[1,2,3,4,5,7,10,15,20,25,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170];
+const F5C=[{name:'He 18 K, Tᵢ = 10⁴ K',mbu:4,Tb:18,Ti:1e4,c:'#ff5c5c'},{name:'He 18 K, Tᵢ = 300 K',mbu:4,Tb:18,Ti:300,c:'#ff9a7a'},{name:'Ar 50 K, Tᵢ = 10⁴ K',mbu:40,Tb:50,Ti:1e4,c:'#5ee07a'},{name:'Ar 50 K, Tᵢ = 300 K',mbu:40,Tb:50,Ti:300,c:'#a8f0b8'}];
+const F5P=[{name:'paper ≈',c:'#ffe14d',mk:'o',line:false,pts:[[4,9,4],[4,5,3],[160,140],[160,65]]}];
+async function runF5(){const c=cond(),res=[];
+ const draw=()=>{plot($('pf5'),{xr:[0,170],yr:[0,150],xl:'ion mass / u',yl:'number of minimum collisions',series:[...F5C.map((k,i)=>res[i]&&{name:k.name,c:k.c,mk:'.',lw:1.5,pts:res[i].map((p,j)=>j%3===0?p:[p[0],p[1]])}).filter(Boolean),...F5P]});
+  const at=(i,m)=>{const p=res[i]&&res[i].find(q=>q[0]===m);return p?`${p[1].toFixed(1)} ± ${p[2].toFixed(1)}`:'–';};
+  $('pf5t').innerHTML=`<thead><tr><th>Case</th><th>Paper</th><th>This simulation</th></tr></thead><tbody><tr><td>mass 4 in He 18 K from 300 K</td><td>5 ± 3</td><td>${at(1,4)}</td></tr><tr><td>mass 4 in He 18 K from 10,000 K</td><td>9 ± 4</td><td>${at(0,4)}</td></tr><tr><td>mass 160 in He 18 K from 10,000 K</td><td>≈ 140</td><td>${at(0,160)}</td></tr><tr><td>mass 160 in He 18 K from 300 K</td><td>≈ 65</td><td>${at(1,160)}</td></tr></tbody>`;};
+ await runMany('f5',F5C.map(k=>['runCool',{masses:F5M,mbu:k.mbu,Tb:k.Tb,Ti:k.Ti,N:1000,seed:c.seed}]),(i,r)=>{res[i]=r;draw();});}
+
+// ---- Fig 6
+const F6N=[2,3,4,8,11,16,0],F6P={2:78.5,3:33.9,4:27.0,8:21.3,11:20.3,16:19.5,0:18.1};
+function maxw(T,m){const a=m/(2*KB_*T),pts=[];for(let v=5;v<1800;v+=10)pts.push([v,4*Math.PI*(a/Math.PI)**1.5*v*v*Math.exp(-a*v*v)]);return pts;}
+async function runF6(){const c=cond(),res={};
+ const sm=h=>{const o=[];for(let i=0;i<1800;i+=10){let s=0;for(let k=i;k<i+10;k++)s+=h[k];o.push([i+5,s/10]);}return o;};
+ const draw=()=>{plot($('pf6'),{xr:[0,1800],yr:[1e-5,4e-3],ylog:true,xl:'ion velocity / (m/s)',yl:'probability per 1 m/s',series:[...F6N.filter(n=>res[n]).map(n=>({name:n?`n=${n}: ${res[n].T.toFixed(1)} K`:`no RF: ${res[n].T.toFixed(1)} K`,c:ncol(n),lw:1.5,pts:sm(res[n].hist)})),{name:`Maxwell ${c.Tb} K`,c:'#9fb0c8',dash:true,lw:1.2,pts:maxw(c.Tb,c.mu*U_)}]});
+  $('pf6t').innerHTML='<thead><tr><th>Trap</th><th>Paper T</th><th>This simulation</th><th>Difference</th><th>Ions lost at rods</th></tr></thead><tbody>'+F6N.filter(n=>res[n]).map(n=>{const r=res[n];return`<tr><td>${n?`n = ${n}`:'no RF'}</td><td>${F6P[n]} K</td><td>${r.T.toFixed(1)} ± ${r.err.toFixed(1)} K</td><td>${(r.T-F6P[n]>=0?'+':'')+(r.T-F6P[n]).toFixed(1)} K</td><td>${r.lost}</td></tr>`;}).join('')+'</tbody>';};
+ await runMany('f6',F6N.map(n=>['runRF',{...c,n:n||c.n,V0:n?c.V0:0}]),(i,r)=>{res[F6N[i]]=r;draw();});}
+
+// ---- Fig 7a
+const F7AR=[1e4,1e5,1e6,1e7,1e8],F7AN=[2,3,4,8,11,16];let f7aSel=new Set([2,11]);
+const F7AP={2:[[1e3,78],[1e4,76],[1e5,79],[1e6,74],[1e7,57],[1e8,48],[1e9,18]],3:[[1e3,34],[1e5,34],[1e6,33],[1e7,31],[1e8,27],[1e9,18]],4:[[1e3,27],[1e5,27],[1e6,27],[1e7,26],[1e8,24],[1e9,18]],8:[[1e3,21],[1e6,21],[1e8,20],[1e9,18]],11:[[1e3,20],[1e6,20],[1e8,19],[1e9,18]],16:[[1e3,19.5],[1e6,19.5],[1e8,19],[1e9,18]]};
+$('pf7an').innerHTML=F7AN.map(n=>`<label class="chk"><input type="checkbox" data-n="${n}" ${f7aSel.has(n)?'checked':''}> n = ${n}</label>`).join('');
+$('pf7an').onchange=e=>{const n=+e.target.dataset.n;e.target.checked?f7aSel.add(n):f7aSel.delete(n);};
+async function runF7a(){const c=cond(),ns=[...f7aSel].sort((a,b)=>a-b),res={},list=[];for(const n of ns)for(const R of F7AR)list.push([n,R]);
+ const draw=()=>plot($('pf7a'),{xr:[1e3,1e9],yr:[15,90],xlog:true,xl:'buffer gas collisions / (1/s)',yl:'ion temperature / K',series:ns.flatMap(n=>[{name:'n='+n,c:ncol(n),mk:'.',pts:F7AR.map(R=>res[n+'_'+R]?[R,res[n+'_'+R].T,res[n+'_'+R].err]:null).filter(Boolean)},{name:'paper ≈',c:ncol(n),dash:true,lw:1,mk:'o',pts:F7AP[n]}])});
+ draw();await runMany('f7a',list.map(([n,R])=>['runRF',{...c,n,R}]),(i,r)=>{res[list[i][0]+'_'+list[i][1]]=r;draw();});}
+
+// ---- Fig 7b
+const F7BM=[1,4,10,20,30,40,50],F7BP=[[1,19.5],[4,20.3],[10,22],[15,24],[20,26.5],[25,29],[30,33],[35,35.5],[40,41],[45,44.5],[50,50]];
+async function runF7b(){const c=cond(),res=[];
+ const draw=()=>plot($('pf7b'),{xr:[0,52],yr:[15,60],xl:'buffer gas mass / u',yl:'ion temperature / K',series:[{name:`this simulation (n = ${c.n})`,c:'#45c8ff',mk:'.',pts:F7BM.map((m,i)=>res[i]?[m,res[i].T,res[i].err]:null).filter(Boolean)},{name:'paper ≈',c:'#ffe14d',dash:true,lw:1,mk:'o',pts:F7BP}]});
+ draw();await runMany('f7b',F7BM.map(m=>['runRF',{...c,mbu:m}]),(i,r)=>{res[i]=r;draw();});}
+
+// ---- Fig 7e
+const F7EF=[0,0.001,0.01,0.03,0.06,0.1,0.17,0.3,1,10,100],F7EP=[[3e-4,37],[0.001,27],[0.01,27],[0.17,64],[1,21],[10,20],[100,20],[1000,20]];
+async function runF7e(){const c=cond(),res=[];
+ const draw=()=>plot($('pf7e'),{xr:[1e-4,1e3],yr:[15,90],xlog:true,xl:'noise frequency / MHz (far left: DC offset)',yl:'ion temperature / K',series:[{name:`this simulation, ${c.R.toExponential(0)} collisions/s`,c:'#45c8ff',mk:'.',pts:F7EF.map((f,i)=>res[i]?[f||3e-4,res[i].T,res[i].err]:null).filter(Boolean)},{name:'paper ≈ (10⁵/s)',c:'#ffe14d',dash:true,lw:1,mk:'o',pts:F7EP}]});
+ draw();await runMany('f7e',F7EF.map(f=>['runRF',f?{...c,Vn:c.V0/100,fn:f*1e6}:{...c,Vdc:c.V0/100}]),(i,r)=>{res[i]=r;draw();});}
+
+// ---- spot checks
+const SPOT=[
+ ['22-pole, standard conditions','20.3 K',{}],
+ ['Buffer gas only, no RF','18.1 K',{V0:0}],
+ ['Mass 4 ions with argon (mass 40) at 18 K','≈ 41 K',{mbu:40}],
+ ['H₃⁺ (mass 3) in argon at 55 K','134 K',{mu:3,mbu:40,Tb:55}],
+ ['H₃⁺ (mass 3) in helium at 55 K','62 K',{mu:3,mbu:4,Tb:55}],
+ ['Mass 200 ion in helium at 6 K, 22-pole','6.7 K',{mu:200,Tb:6,x:5}],
+ ['Mass 200 ion in helium at 6 K, octupole (n = 4)','7.7 K',{mu:200,Tb:6,n:4,x:5}],
+ ['RF amplitude 5000 V','≈ 20 K, cloud 0.43 r₀',{V0:5000},true],
+ ['RF amplitude 15 V: cloud radius','0.76 r₀',{},true],
+ ['RF frequency 1.5 MHz (below the ≈ 2 MHz threshold)','unstable, ions lost',{f:1.5e6}],
+ ['0.15 V DC offset on the rods','37 K',{Vdc:0.15}],
+ ['0.15 V noise at 170 kHz','64 K',{Vn:0.15,fn:1.7e5}],
+ ['Collision rate 10⁸ s⁻¹','≈ 19 K',{R:1e8,x:10}]];
+function spotTable(res){$('pspot').innerHTML='<thead><tr><th>Condition</th><th>Paper</th><th>This simulation</th><th>Ions lost</th></tr></thead><tbody>'+SPOT.map(([l,p,,rad],i)=>{const r=res[i];return`<tr><td>${l}</td><td>${p}</td><td>${r?(r.T.toFixed(1)+' ± '+r.err.toFixed(1)+' K'+(rad?`, 99% of positions within ${r.r99.toFixed(2)} r₀`:'')):'–'}</td><td>${r?r.lost:'–'}</td></tr>`;}).join('')+'</tbody>';}
+spotTable([]);
+async function runSpot(){const c=cond(),res=[];await runMany('spot',SPOT.map(([,,o])=>{const{x=1,...a}=o;return['runRF',{...c,...a,ncoll:c.ncoll*x}];}),(i,r)=>{res[i]=r;spotTable(res);});}
+
+const RUN={f3:runF3,f4:runF4,f5:runF5,f6:runF6,f7a:runF7a,f7b:runF7b,f7e:runF7e,spot:runSpot};
+document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>RUN[b.dataset.run]().catch(()=>{}));
+$('prunall').onclick=async()=>{const ks=Object.keys(RUN);$('pstat').textContent='Running all figures…';const t0=performance.now();$('pbar').style.width='0%';let d=0;
+ await Promise.all(ks.map(k=>RUN[k]().catch(()=>{}).then(()=>{d++;$('pbar').style.width=(100*d/ks.length)+'%';})));
+ $('pstat').textContent=`All figures finished in ${((performance.now()-t0)/1000).toFixed(0)} s.`;};
+// empty plots at load
+plot($('pf4'),{xr:[0,3],yr:[1e-4,1],ylog:true,xl:'kinetic energy E/E₀',yl:'probability',series:[]});
+plot($('pf5'),{xr:[0,170],yr:[0,150],xl:'ion mass / u',yl:'number of minimum collisions',series:F5P});
+plot($('pf6'),{xr:[0,1800],yr:[1e-5,4e-3],ylog:true,xl:'ion velocity / (m/s)',yl:'probability per 1 m/s',series:[{name:'Maxwell 18 K',c:'#9fb0c8',dash:true,lw:1.2,pts:maxw(18,4*U_)}]});
+$('pf6t').innerHTML='<thead><tr><th>Trap</th><th>Paper T</th><th>This simulation</th></tr></thead><tbody>'+F6N.map(n=>`<tr><td>${n?'n = '+n:'no RF'}</td><td>${F6P[n]} K</td><td>–</td></tr>`).join('')+'</tbody>';
+plot($('pf7a'),{xr:[1e3,1e9],yr:[15,90],xlog:true,xl:'buffer gas collisions / (1/s)',yl:'ion temperature / K',series:[2,11].map(n=>({name:'paper n='+n+' ≈',c:ncol(n),dash:true,lw:1,mk:'o',pts:F7AP[n]}))});
+plot($('pf7b'),{xr:[0,52],yr:[15,60],xl:'buffer gas mass / u',yl:'ion temperature / K',series:[{name:'paper ≈',c:'#ffe14d',dash:true,lw:1,mk:'o',pts:F7BP}]});
+plot($('pf7e'),{xr:[1e-4,1e3],yr:[15,90],xlog:true,xl:'noise frequency / MHz (far left: DC offset)',yl:'ion temperature / K',series:[{name:'paper ≈ (10⁵/s)',c:'#ffe14d',dash:true,lw:1,mk:'o',pts:F7EP}]});
+TRN.forEach(n=>drawTraj(n,null));
+
+/* ================= Tandem tab (Svendsen et al. 2010) ================= */
+const TP={
+ tc1:[['src','Source ions, m/z: relative intensity','136:8, 165:15, 182:100, 204:14','text','≈ Fig. 4'],['sel','Selected m/z',182,'','paper'],['q1r0','Rod radius r₀ (mm)',4.17,'','assumed (Extrel 9.5 mm rods)'],['q1L','Rod length (cm)',20,'','assumed'],['q1f','RF frequency (MHz)',1.2,'','paper'],['q1lam','Resolution setting U/V ÷ apex',0.99,'','assumed'],['q1E','Axial ion energy (eV)',5,'','assumed'],['bR','Beam radius at entrance (mm)',0.5,'','assumed'],['bdiv','Beam divergence (rad)',0.01,'','assumed']],
+ tc2:[['tr0','Inscribed radius r₀ (mm)',5.5,'','paper: 11 mm inscribed diameter'],['tL','Rod length (mm)',41,'','paper'],['tf','RF frequency (MHz)',4,'','paper'],['tV0','RF amplitude V₀ (V)',50,'','assumed'],['tT','Trap temperature (K)',4,'','paper'],['tnHe','He density (10¹⁴ cm⁻³)',2,'','assumed'],['tEinj','Injection energy (eV)',1,'','assumed'],['tVend','End electrode barrier (V)',3,'','assumed'],['tclose','Entrance closes after (µs)',80,'','assumed'],['tstore','Storage time (ms)',12,'','paper, Fig. 6'],['tVext','Exit electrode on extraction (V)',-3,'','assumed'],['tpush','Ring-electrode push (V)',0.5,'','assumed'],['tN','Ions simulated',60,'','—'],['tpHe','He attachment chance per cold collision',2.5e-4,'','assumed to match Fig. 6a'],['tlaser','UV laser on (0 or 1)',0,'','Fig. 6b'],['tly','Photofragmentation yield',0.5,'','assumed'],['tfr','Fragments m/z: branching',"108:0.7, 136:0.15, 147:0.15",'text','≈ Fig. 6b']],
+ tc3:[['q2r0','Rod radius r₀ (mm)',4.17,'','assumed'],['q2L','Rod length (cm)',20,'','assumed'],['q2f','RF frequency (MHz)',1.2,'','paper'],['q2lam','Resolution setting U/V ÷ apex',0.995,'','assumed'],['q2E','Axial ion energy (eV)',5,'','assumed'],['q2lo','Scan from m/z',60,'','paper, Fig. 6'],['q2hi','Scan to m/z',200,'','paper, Fig. 6']]};
+for(const[id,rows]of Object.entries(TP))$(id).innerHTML=rows.map(([k,l,v,t,src])=>`<label class="row3"><span>${l}<small>${src}</small></span><input type="${t==='text'?'text':'number'}" id="tp_${k}" value="${v}" step="any"></label>`).join('');
+const tv=k=>$('tp_'+k).type==='text'?$('tp_'+k).value:+$('tp_'+k).value;
+const parsePairs=s=>String(s).split(',').map(x=>x.split(':').map(Number)).filter(a=>a.length===2&&a.every(isFinite)&&a[0]>0&&a[1]>0);
+// schematic
+{const st=[['Electrospray source','ion funnel, hexapole',20,150,'#2a3f5f'],['Quadrupole 1','mass selection, 1.2 MHz',190,170,'#ff8a4c'],['Octupole + benders','transfer (idealised)',380,150,'#2a3f5f'],['22-pole trap, 4 K','r₀ 5.5 mm, 41 mm, 4 MHz, He',550,190,'#45c8ff'],['Quadrupole 2','mass analysis',760,150,'#ff8a4c'],['Detector','channeltron',930,60,'#2a3f5f']];
+ $('tdiag').innerHTML=`<line x1="20" y1="70" x2="990" y2="70" stroke="#ffe14d" stroke-width="2" stroke-dasharray="6 5"/>`+st.map(([t,s,x,w,c])=>`<rect x="${x}" y="40" width="${w-14}" height="60" rx="8" fill="${c}" opacity="0.9"/><text x="${x+(w-14)/2}" y="122" fill="#e8f0fa" font-size="15" text-anchor="middle" font-family="Hanken Grotesk,sans-serif">${t}</text><text x="${x+(w-14)/2}" y="142" fill="#93a8c4" font-size="13" text-anchor="middle" font-family="Hanken Grotesk,sans-serif">${s}</text>`).join('')+
+ Array.from({length:11},(_,i)=>`<circle cx="${560+i*15.5}" cy="55" r="3" fill="#e8f0fa"/><circle cx="${560+i*15.5}" cy="85" r="3" fill="#e8f0fa"/>`).join('')+`<text x="20" y="180" fill="#93a8c4" font-size="13" font-family="Hanken Grotesk,sans-serif">Ion path (yellow). Stages 1–3 below are simulated ion by ion.</text>`;}
+let tGen=0;$('tstop').onclick=()=>{tGen++;$('pstop').onclick();$('tstat').textContent='Stopped.';};
+const tst=t=>{$('tstat').textContent=t;};
+const F4REF=[[136,700],[165,1300],[182,8600],[204,1200]],F6A=[[165,10],[173,15],[182,400],[186,120]],F6B=[[108,300],[136,70],[147,60],[182,400],[186,110]];
+function qmfArgs(p){return{r0:tv(p+'r0')*1e-3,L:tv(p+'L')*1e-2,f:tv(p+'f')*1e6,lam:tv(p+'lam'),Ez:tv(p+'E'),beamR:tv('bR')*1e-3,div:tv('bdiv'),N:60,seed:+$('pc_seed').value||1};}
+async function qmfRun(species,scan,args,onp){const n=Math.min(NW,Math.max(1,Math.ceil(scan.length/20))),parts=[];for(let i=0;i<n;i++)parts.push(scan.filter((_,j)=>j%n===i));
+ let d=0;const rs=await Promise.all(parts.map((sc,i)=>job('qmfScan',{...args,species,scan:sc,seed:args.seed+i}).then(r=>{d++;onp&&onp(d/n);return r;})));return rs.flat().sort((a,b)=>a[0]-b[0]);}
+async function tScan1(){const g0=++tGen;const sp=parsePairs(tv('src')).map(([mu,w])=>({mu,w}));const scan=[];const lo=Math.max(10,Math.min(...sp.map(s=>s.mu))-20),hi=Math.max(...sp.map(s=>s.mu))+20;for(let m=lo;m<=hi;m+=0.2)scan.push(+m.toFixed(2));
+ tst('Scanning the first quadrupole…');const r=await qmfRun(sp,scan,qmfArgs('q1'),f=>$('tbar').style.width=(100*f)+'%');if(g0!==tGen)return;
+ const mx=Math.max(...r.map(p=>p[1]))||1,f4=Math.max(...F4REF.map(p=>p[1]));
+ plot($('tp1'),{xr:[lo,hi],yr:[0,1.1],xl:'m/z',yl:'intensity (relative to the largest peak)',series:[{name:'paper Fig. 4 ≈',c:'#ffe14d',sticks:true,lw:3,pts:F4REF.map(([m,v])=>[m,v/f4])},{name:'simulated scan',c:'#45c8ff',lw:1.5,pts:r.map(p=>[p[0],p[1]/mx])}]});
+ tst('Source scan done.');}
+function tTemp(bins,bc,mu){const m=mu*1.66053906660e-27;return bins.map((b,i)=>bc[i]?Math.PI*m*(b/bc[i])**2/(8*1.380649e-23):null);}
+async function tRunAll(){const g0=++tGen;$('tbar').style.width='0%';
+ // stage 1
+ const sp=parsePairs(tv('src')).map(([mu,w])=>({mu,w})),sel=tv('sel');tst('Stage 1: selecting m/z '+sel+'…');
+ const a1=qmfArgs('q1');const r1=await job('qmfScan',{...a1,species:sp,scan:[sel],N:300});if(g0!==tGen)return;
+ const T1=r1[0][2],Wt=sp.reduce((a,s)=>a+s.w,0),pass=sp.map((s,i)=>s.w*T1[i]),Pt=pass.reduce((a,b)=>a+b,0);
+ $('tt1').innerHTML='<thead><tr><th>m/z</th><th>Share of source</th><th>Transmission at '+sel+'</th><th>Share after quadrupole 1</th></tr></thead><tbody>'+sp.map((s,i)=>`<tr><td>${s.mu}</td><td>${(100*s.w/Wt).toFixed(1)}%</td><td>${(100*T1[i]).toFixed(1)}%</td><td>${Pt?(100*pass[i]/Pt).toFixed(1):'0'}%</td></tr>`).join('')+'</tbody>';
+ {const pure=Pt?100*pass.reduce((a,b,i)=>a+(sp[i].mu===sel?b:0),0)/Pt:0;$('th1').textContent=Pt?('Stage 1: the beam is '+pure.toFixed(0)+'% m/z '+sel+' after the first quadrupole'):('Stage 1: nothing passes at m/z '+sel);}
+ if(!Pt){tst('No ions pass the first quadrupole at this m/z.');return;}
+ $('tbar').style.width='10%';
+ // stage 2: sample ions from the transmitted mix
+ const N=Math.max(4,Math.round(tv('tN'))),rr=mkR(+$('pc_seed').value||1),ions=[];for(let i=0;i<N;i++){let u=rr()*Pt,c=0;for(let k=0;k<sp.length;k++){c+=pass[k];if(u<=c){ions.push({mu:sp[k].mu});break;}}}
+ const kL=2.342e-9*Math.sqrt(0.2050/(4*sel/(sel+4))),R=kL*tv('tnHe')*1e14;
+ const ts=tv('tstore')*1e-3,laser=tv('tlaser')?{t:ts-1e-3,parent:sel,y:tv('tly'),frags:parsePairs(tv('tfr')),kick:0.2}:null;
+ const a2={n:11,r0:tv('tr0')*1e-3,L:tv('tL')*1e-3,f:tv('tf')*1e6,V0:tv('tV0'),Tb:tv('tT'),R,lamz:0.004/2.405,Einj:tv('tEinj'),Vend:tv('tVend'),Vopen:0,tBunch:50e-6,tClose:tv('tclose')*1e-6,tStore:ts,Vext:tv('tVext'),tExt:2e-3,Vpush:tv('tpush'),pHe:tv('tpHe'),laser};
+ const chunks=Array.from({length:Math.min(NW,N)},(_,i)=>ions.filter((_,j)=>j%Math.min(NW,N)===i));let prog=chunks.map(()=>0);
+ tst(`Stage 2: storing ${N} ions for ${tv('tstore')} ms (collision rate ${(R/1e3).toFixed(0)}k per second)…`);
+ const r2=await Promise.all(chunks.map((c,i)=>job('trap22',{...a2,ions:c,seed:(+$('pc_seed').value||1)*100+i},f=>{prog[i]=f;$('tbar').style.width=(10+60*prog.reduce((a,b)=>a+b,0)/prog.length)+'%';})));if(g0!==tGen)return;
+ const nb=r2[0].bins.length,bins=new Array(nb).fill(0),bc=new Array(nb).fill(0);let sumv=0,ns=0;const ext=[],cloud=[],lost={inj:0,rods:0,noext:0};
+ for(const r of r2){r.bins.forEach((b,i)=>{bins[i]+=b;bc[i]+=r.bc[i];});sumv+=r.sumv;ns+=r.ns;ext.push(...r.extracted);cloud.push(...r.cloud);for(const k in lost)lost[k]+=r.lost[k];}
+ const Tt=tTemp(bins,bc,sel),Tfin=ns?Math.PI*sel*1.66053906660e-27*(sumv/ns)**2/(8*1.380649e-23):null;
+ plot($('tp2'),{xr:[0,tv('tstore')],yr:[Math.max(1,tv('tT')*0.5),2e4],ylog:true,xl:'storage time / ms',yl:'ion kinetic temperature / K',series:[{name:'simulated ions',c:'#45c8ff',mk:'.',lw:1.5,pts:Tt.map((T,i)=>T&&[(i+0.5)/nb*tv('tstore'),T]).filter(Boolean)},{name:`trap ${tv('tT')} K`,c:'#9fb0c8',dash:true,lw:1,pts:[[0,tv('tT')],[tv('tstore'),tv('tT')]]},{name:'paper: internal T ≈ 10 K',c:'#ffe14d',dash:true,lw:1,pts:[[0,10],[tv('tstore'),10]]}]});
+ drawCloud(cloud,tv('tr0'));
+ const cnt=k=>ext.filter(e=>Math.round(e.mu)===k).length,mzs=[...new Set(ext.map(e=>Math.round(e.mu)))].sort((a,b)=>a-b);
+ $('th2').textContent=Tfin?`Stage 2: ions cooled to ${Tfin.toFixed(1)} K in a ${tv('tT')} K trap; ${ext.length} of ${N} extracted`:'Stage 2';
+ $('tt2').innerHTML=`<thead><tr><th>Result</th><th>Ions</th></tr></thead><tbody><tr><td>Injected</td><td>${N}</td></tr><tr><td>Escaped back through the entrance before it closed</td><td>${lost.inj}</td></tr><tr><td>Hit the rods</td><td>${lost.rods}</td></tr><tr><td>Still in the trap after the extraction window</td><td>${lost.noext}</td></tr><tr><td>Extracted</td><td>${ext.length}${mzs.length?' ('+mzs.map(m=>`m/z ${m}: ${cnt(m)}`).join(', ')+')':''}</td></tr><tr><td>Kinetic temperature, last 20% of storage${tv('tlaser')?' (before the laser pulse)':''}</td><td>${Tfin?Tfin.toFixed(1)+' K':'–'}</td></tr><tr><td>Mean energy after extraction</td><td>${ext.length?(ext.reduce((a,e)=>a+e.E,0)/ext.length).toFixed(2)+' eV':'–'}</td></tr></tbody>`;
+ if(!ext.length){tst('No ions were extracted.');return;}
+ // stage 3
+ tst('Stage 3: scanning the analysing quadrupole…');$('tbar').style.width='72%';
+ const sp3=mzs.map(m=>({mu:ext.find(e=>Math.round(e.mu)===m).mu,w:cnt(m)}));const lo=tv('q2lo'),hi=tv('q2hi'),scan=[];for(let m=lo;m<=hi;m+=0.2)scan.push(+m.toFixed(2));
+ const r3=await qmfRun(sp3,scan,{...qmfArgs('q2'),N:60},f=>$('tbar').style.width=(72+28*f)+'%');if(g0!==tGen)return;
+ const mx=Math.max(...r3.map(p=>p[1]))||1,ref=tv('tlaser')?F6B:F6A;
+ plot($('tp3'),{xr:[lo,hi],yr:[0,1.15],xl:'m/z',yl:'counts (relative to the largest peak)',series:[{name:`paper Fig. 6${tv('tlaser')?'b (laser on)':'a (laser off)'} ≈`,c:'#ffe14d',sticks:true,lw:3,pts:ref.map(([m,v])=>[m,v/400])},{name:'simulated scan',c:'#45c8ff',lw:1.5,pts:r3.map(p=>[p[0],p[1]/mx])}]});
+ const pk=m=>{const v=r3.filter(p=>Math.abs(p[0]-m)<1.5).reduce((a,p)=>Math.max(a,p[1]),0);return v/mx;};
+ $('tt3').innerHTML='<thead><tr><th>m/z</th><th>Ions reaching quadrupole 2</th><th>Simulated peak height</th><th>Paper peak height ≈</th></tr></thead><tbody>'+[...new Set([...mzs,...ref.map(r=>r[0])])].sort((a,b)=>a-b).map(m=>{const pr=ref.find(r=>r[0]===m);return`<tr><td>${m}</td><td>${cnt(m)}</td><td>${(pk(m)*100).toFixed(0)}%</td><td>${pr?(pr[1]/400*100).toFixed(0)+'%':'–'}</td></tr>`;}).join('')+'</tbody>';
+ const det=r3.length?ext.length:0;$('th3').textContent=`Stage 3: mass spectrum of the ${ext.length} extracted ions`;
+ $('tbar').style.width='100%';tst(`Done. ${ext.length} of ${N} simulated ions reached the second quadrupole.`);}
+function mkR(seed){let a=seed>>>0||1;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function drawCloud(pts,r0mm){const cv=$('tcloud'),d=devicePixelRatio||1,w=cv.clientWidth||300;cv.width=cv.height=w*d;const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.fillStyle='#050c18';g.fillRect(0,0,w,w);
+ const S=v=>(v/1.2*0.5+0.5)*w;for(let k=0;k<22;k++){const a=k*Math.PI/11;g.fillStyle=k%2?'#45c8ff':'#ff8a4c';g.beginPath();g.arc(S(Math.cos(a)*1.09),w-S(Math.sin(a)*1.09),w*0.018,0,TAU);g.fill();}
+ g.strokeStyle='#ffffff33';g.setLineDash([4,6]);g.beginPath();g.arc(w/2,w/2,w/2/1.2,0,TAU);g.stroke();g.setLineDash([]);
+ for(let i=0;i<pts.length;i+=3){const z=pts[i+2];g.fillStyle=`hsl(${200-160*(z+1)/2} 90% 65%)`;g.fillRect(S(pts[i])-1.5,w-S(pts[i+1])-1.5,3,3);}
+ g.fillStyle='#93a8c4';g.font='12px Hanken Grotesk,sans-serif';g.fillText(`r₀ = ${r0mm} mm`,8,16);}
+$('trun').onclick=()=>tRunAll().catch(e=>{if(String(e).indexOf('stopped')<0)tst('Error: '+e.message);});
+$('tscan1').onclick=()=>tScan1().catch(e=>{if(String(e).indexOf('stopped')<0)tst('Error: '+e.message);});
+plot($('tp1'),{xr:[110,230],yr:[0,1.1],xl:'m/z',yl:'intensity (relative to the largest peak)',series:[{name:'paper Fig. 4 ≈',c:'#ffe14d',sticks:true,lw:3,pts:F4REF.map(([m,v])=>[m,v/8600])}]});
+plot($('tp2'),{xr:[0,12],yr:[1,2e4],ylog:true,xl:'storage time / ms',yl:'ion kinetic temperature / K',series:[{name:'paper: internal T ≈ 10 K',c:'#ffe14d',dash:true,lw:1,pts:[[0,10],[12,10]]}]});
+plot($('tp3'),{xr:[60,200],yr:[0,1.15],xl:'m/z',yl:'counts (relative to the largest peak)',series:[{name:'paper Fig. 6a ≈',c:'#ffe14d',sticks:true,lw:3,pts:F6A.map(([m,v])=>[m,v/400])}]});
+drawCloud([],5.5);
+/* ---------- tandem animation ---------- */
+const VCOND=[
+ ['Paper conditions',{}],
+ ['Quadrupole 1 RF-only (no mass selection)',{q1lam:0}],
+ ['Low-resolution selection',{q1lam:0.95}],
+ ['Warm trap, 300 K',{tT:300}],
+ ['No buffer gas',{tnHe:0.0001}],
+ ['RF amplitude too low (3 V)',{tV0:3}],
+ ['Entrance gate closes late (400 µs)',{tclose:400}],
+ ['High injection energy (8 eV)',{tEinj:8,tVend:10}],
+ ['UV laser on',{tlaser:1}]];
+const VDEF={};for(const rows of Object.values(TP))for(const[k,,v]of rows)VDEF[k]=v;
+$('vcond').innerHTML=VCOND.map(([n],i)=>`<button data-vc="${i}" style="min-height:38px;padding:4px 10px">${n}</button>`).join('');
+$('vcond').onclick=e=>{const i=e.target.dataset.vc;if(i===undefined)return;for(const k in VDEF)$('tp_'+k).value=VDEF[k];for(const[k,v]of Object.entries(VCOND[+i][1]))$('tp_'+k).value=v;
+ [...$('vcond').children].forEach((b,j)=>b.classList.toggle('on',j===+i));vRecord();};
+let V=null,vPlaying=false,vLast=0;
+const MCOL=m=>{const k=[[108,'#ffe14d'],[136,'#ff6bd5'],[147,'#b388ff'],[165,'#5ee07a'],[182,'#45c8ff'],[186,'#f2f2f2'],[204,'#ff8a4c']].find(c=>Math.abs(c[0]-m)<0.6);return k?k[1]:`hsl(${(m*37)%360} 85% 65%)`;};
+// trap frame times: dense during injection and cooling, then storage, then extraction
+function trapTimes(ts){const a=[];const seg=(t0,t1,n)=>{for(let i=0;i<n;i++)a.push(t0+(t1-t0)*i/n);};seg(0,3e-4,160);seg(3e-4,3e-3,160);seg(3e-3,ts,120);seg(ts,ts+1.2e-3,200);return a;}
+async function vRecord(){const g0=++tGen;$('vrec').disabled=true;$('vinfo').textContent='Simulating quadrupole 1…';
+ try{
+ const sp=parsePairs(tv('src')).map(([mu,w])=>({mu,w})),sel=tv('sel'),Wt=sp.reduce((a,s)=>a+s.w,0),rr=mkR((+$('pc_seed').value||1)+7),N1=100,src=[];
+ for(let i=0;i<N1;i++){let u=rr()*Wt,c=0;for(const s of sp){c+=s.w;if(u<=c){src.push({mu:s.mu});break;}}}
+ const a1=qmfArgs('q1');const parts1=Array.from({length:NW},(_,i)=>src.filter((_,j)=>j%NW===i)).filter(x=>x.length);
+ const q1=(await Promise.all(parts1.map((pt,i)=>job('qmfTrack',{...a1,ions:pt,ms:sel,M:300,seed:a1.seed+i})))).flat();if(g0!==tGen)return;
+ const passed=q1.filter(o=>!o.lost);
+ $('vinfo').textContent=`Simulating ${passed.length} ions in the 22-pole trap…`;
+ const ts=tv('tstore')*1e-3,times=trapTimes(ts),kL=2.342e-9*Math.sqrt(0.2050/(4*sel/(sel+4))),R=kL*tv('tnHe')*1e14;
+ const laser=tv('tlaser')?{t:ts-1e-3,parent:sel,y:tv('tly'),frags:parsePairs(tv('tfr')),kick:0.2}:null;
+ const a2={n:11,r0:tv('tr0')*1e-3,L:tv('tL')*1e-3,f:tv('tf')*1e6,V0:tv('tV0'),Tb:tv('tT'),R,lamz:0.004/2.405,Einj:tv('tEinj'),Vend:tv('tVend'),Vopen:0,tBunch:50e-6,tClose:tv('tclose')*1e-6,tStore:ts,Vext:tv('tVext'),tExt:1.2e-3,Vpush:tv('tpush'),pHe:tv('tpHe'),laser,rec:times};
+ let trap=[],ext=[];
+ if(passed.length){const ch=Array.from({length:Math.min(NW,passed.length)},(_,i)=>passed.filter((_,j)=>j%Math.min(NW,passed.length)===i).map(o=>({mu:o.mu})));
+  const r2=await Promise.all(ch.map((c,i)=>job('trap22',{...a2,ions:c,seed:(+$('pc_seed').value||1)*31+i})));if(g0!==tGen)return;
+  for(const r of r2){trap.push(...r.recs);ext.push(...r.extracted);}}
+ $('vinfo').textContent=`Simulating ${ext.length} ions in quadrupole 2…`;
+ let q2=[];if(ext.length){const a3=qmfArgs('q2');const ch=Array.from({length:Math.min(NW,ext.length)},(_,i)=>ext.filter((_,j)=>j%Math.min(NW,ext.length)===i).map(e=>({mu:e.mu})));
+  q2=(await Promise.all(ch.map((c,i)=>job('qmfTrack',{...a3,ions:c,ms:sel,M:300,seed:a3.seed+50+i})))).flat();if(g0!==tGen)return;}
+ V={q1,trap,q2,times,ts,T1:Math.max(...q1.map(o=>o.T)),T2:q2.length?Math.max(...q2.map(o=>o.T)):1e-4,sel,r01:tv('q1r0'),r0t:tv('tr0'),r02:tv('q2r0'),L1:tv('q1L'),Lt:tv('tL'),L2:tv('q2L'),
+  stats:{n1:q1.length,p1:passed.length,rods:trap.filter(o=>o.fate==='rods').length,inj:trap.filter(o=>o.fate==='inj'||o.fate==='through').length,kept:trap.filter(o=>o.fate==='kept').length,ext:ext.length,det:q2.filter(o=>!o.lost).length}};
+ const ms=[...new Set([...q1.map(o=>o.mu),...trap.flatMap(o=>{const s=new Set();for(let k=3;k<o.rp.length;k+=4)if(o.rp[k]===o.rp[k])s.add(o.rp[k]);return[...s];})])].sort((a,b)=>a-b);
+ $('vleg').innerHTML=ms.map(m=>`<span><i style="background:${MCOL(m)}"></i>m/z ${m}</span>`).join('')+'<span>× ion lost</span>';
+ const S=V.stats;$('vinfo').textContent=`Recorded: ${S.n1} source ions → ${S.p1} through quadrupole 1 → ${S.kept+S.ext} trapped (${S.inj} escaped at injection, ${S.rods} hit the rods) → ${S.ext} extracted → ${S.det} reach the detector with quadrupole 2 at m/z ${sel}.`;
+ $('vt').value=0;vPlaying=!matchMedia('(prefers-reduced-motion: reduce)').matches;$('vplay').disabled=false;$('vplay').textContent=vPlaying?'Pause':'Play';vLast=performance.now();vDraw();if(vPlaying)requestAnimationFrame(vTick);
+ }catch(e){if(String(e).indexOf('stopped')<0)$('vinfo').textContent='Error: '+e.message;}finally{$('vrec').disabled=false;}
+}
+// timeline: 0-250 quadrupole 1, 250-850 trap (frame index), 850-1000 quadrupole 2
+function vPhase(u){if(u<250)return['q1',u/250];if(u<850)return['trap',(u-250)/600];return['q2',(u-850)/150];}
+function vTick(now){if(!vPlaying||!V)return;const dt=Math.min(0.1,(now-vLast)/1000);vLast=now;let u=+$('vt').value+dt*55*(+$('vspd').value);if(u>=1000){u=1000;vPlaying=false;$('vplay').textContent='Replay';}
+ $('vt').value=u;vDraw();if(vPlaying)requestAnimationFrame(vTick);}
+$('vplay').onclick=()=>{if(!V)return;if(+$('vt').value>=1000)$('vt').value=0;vPlaying=!vPlaying;$('vplay').textContent=vPlaying?'Pause':'Play';vLast=performance.now();if(vPlaying)requestAnimationFrame(vTick);};
+$('vt').oninput=()=>{vDraw();};$('vrec').onclick=vRecord;
+const vObs=new ResizeObserver(()=>vDraw());vObs.observe($('vcv'));
+function qPos(o,f){// position of a quadrupole ion at fraction f of the longest flight; returns [x,y,zfrac,lost?] or null
+ const n=o.pts.length/3;let idx=-1;for(let i=0;i<n;i++){if(o.pts[3*i+2]<=f*0+o._ft)idx=i;else break;}return idx<0?null:[o.pts[3*idx],o.pts[3*idx+1],o.pts[3*idx+2]];}
+function vDraw(){const cv=$('vcv'),d=devicePixelRatio||1,w=cv.clientWidth||900,h=Math.round(Math.min(560,Math.max(380,w*0.55)));cv.style.height=h+'px';cv.width=w*d;cv.height=h*d;
+ const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.fillStyle='#050c18';g.fillRect(0,0,w,h);
+ const u=+$('vt').value,[ph,fr]=vPhase(u),gap=18,pw=[0.36,0.28,0.36].map(k=>(w-4*gap)*k),px=[gap,gap*2+pw[0],gap*3+pw[0]+pw[1]],top=34,sh=Math.min(170,h*0.36),btm=top+sh+44,es=Math.min(h-btm-16,Math.min(...pw)*0.9);
+ const names=['Quadrupole 1','22-pole trap','Quadrupole 2'],act={q1:0,trap:1,q2:2}[ph];
+ g.font='14px Hanken Grotesk,sans-serif';g.textBaseline='middle';
+ for(let i=0;i<3;i++){g.fillStyle=i===act?'#101e33':'#0a1424';g.fillRect(px[i],top-8,pw[i],sh+16);g.strokeStyle=i===act?'#ffe14d':'#21385a';g.lineWidth=i===act?2:1;g.strokeRect(px[i],top-8,pw[i],sh+16);
+  g.fillStyle=i===act?'#ffe14d':'#93a8c4';g.textAlign='left';g.fillText(names[i],px[i],14);
+  // rods in side view (x = ±r0)
+  g.fillStyle=i===1?'#3a4f6a':'#6a5040';const cy=top+sh/2,ry=sh/2*0.85;g.fillRect(px[i]+4,cy-ry-5,pw[i]-8,5);g.fillRect(px[i]+4,cy+ry,pw[i]-8,5);
+  if(i===1){g.fillStyle='#2a3f5f';g.fillRect(px[i]-2,top-8,8,sh+16);g.fillRect(px[i]+pw[i]-6,top-8,8,sh+16);}
+  // end-on frame
+  const ex=px[i]+(pw[i]-es)/2;g.fillStyle='#0a1424';g.fillRect(ex,btm,es,es);g.strokeStyle=i===act?'#ffe14d':'#21385a';g.strokeRect(ex,btm,es,es);
+  const nr=i===1?22:4,rr=i===1?es*0.012:es*0.09;for(let k=0;k<nr;k++){const a=k*TAU/nr,R0=es/2*0.82+(i===1?rr:rr);g.fillStyle=k%2?'#45c8ff':'#ff8a4c';g.globalAlpha=0.7;g.beginPath();g.arc(ex+es/2+Math.cos(a)*R0,btm+es/2-Math.sin(a)*R0,rr,0,TAU);g.fill();g.globalAlpha=1;}}
+ g.textAlign='right';g.fillStyle='#93a8c4';
+ if(!V){g.textAlign='center';g.fillText('Press “Record and play”',w/2,top+sh/2);return;}
+ g.fillText(`r₀ ${V.r01} mm · ${V.L1} cm`,px[0]+pw[0],14);g.fillText(`r₀ ${V.r0t} mm · ${V.Lt} mm`,px[1]+pw[1],14);g.fillText(`r₀ ${V.r02} mm · ${V.L2} cm, set to m/z ${V.sel}`,px[2]+pw[2],14);
+ const cy=top+sh/2,ry=sh/2*0.85,dot=(x,y,c,R=3)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,R,0,TAU);g.fill();},cross=(x,y,c)=>{g.strokeStyle=c;g.lineWidth=1.5;g.beginPath();g.moveTo(x-4,y-4);g.lineTo(x+4,y+4);g.moveTo(x+4,y-4);g.lineTo(x-4,y+4);g.stroke();};
+ // quadrupole stages
+ const quad=(arr,i,T,tnow,live)=>{const ex=px[i]+(pw[i]-es)/2;for(const o of arr){const n=o.pts.length/3,ft=Math.min(tnow,o.tl)/o.T;let idx=-1;for(let k=0;k<n;k++){if(o.pts[3*k+2]<=ft)idx=k;else break;}if(idx<0)continue;
+   const x=o.pts[3*idx],y=o.pts[3*idx+1],zf=o.pts[3*idx+2],c=MCOL(o.mu),dead=o.lost&&tnow>=o.tl,X=px[i]+4+zf*(pw[i]-8),Y=cy-x*ry;
+   if(!live&&!o.lost&&tnow>=o.T)continue;
+   if(live){g.strokeStyle=c;g.globalAlpha=0.35;g.lineWidth=1;g.beginPath();for(let k=Math.max(0,idx-25);k<=idx;k++){const XX=px[i]+4+o.pts[3*k+2]*(pw[i]-8),YY=cy-o.pts[3*k]*ry;k===Math.max(0,idx-25)?g.moveTo(XX,YY):g.lineTo(XX,YY);}g.stroke();g.globalAlpha=1;}
+   dead?cross(X,Y,c):dot(X,Y,c);const E=ex+es/2+x*es/2*0.82,F=btm+es/2-y*es/2*0.82;dead?cross(E,F,c):dot(E,F,c,2.5);}};
+ if(ph==='q1'){quad(V.q1,0,V.T1,fr*V.T1,true);g.fillStyle='#e8f0fa';g.textAlign='left';g.fillText(`t = ${(fr*V.T1*1e6).toFixed(0)} µs in quadrupole 1`,px[0],h-10);}
+ else{quad(V.q1.filter(o=>o.lost),0,V.T1,V.T1,false);}
+ if(ph==='trap'){const k=Math.min(V.times.length-1,Math.floor(fr*V.times.length)),t=V.times[k],ex=px[1]+(pw[1]-es)/2;
+  for(const o of V.trap){const x=o.rp[4*k],y=o.rp[4*k+1],z=o.rp[4*k+2],m=o.rp[4*k+3];if(x!==x){continue;}const c=MCOL(m),X=px[1]+pw[1]/2+Math.max(-1.15,Math.min(1.15,z))*(pw[1]/2-4)/1.15,Y=cy-x*ry;
+   dot(X,Y,c);dot(ex+es/2+x*es/2*0.82,btm+es/2-y*es/2*0.82,c,2.5);}
+  const lbl=t<tv('tclose')*1e-6?'injection (entrance open)':t<V.ts?(t<3e-3?'cooling in 4 K helium':'storage'):'extraction';
+  g.fillStyle='#e8f0fa';g.textAlign='left';g.fillText(`t = ${t<1e-3?(t*1e6).toFixed(0)+' µs':(t*1e3).toFixed(2)+' ms'} in the trap: ${lbl}`,px[0],h-10);}
+ if(ph==='q2'){quad(V.q2,2,V.T2,fr*V.T2,true);g.fillStyle='#e8f0fa';g.textAlign='left';g.fillText(`t = ${(fr*V.T2*1e6).toFixed(0)} µs in quadrupole 2`,px[0],h-10);}
+ else if(ph==='trap'||ph==='q1'){} 
+ // counters
+ const S=V.stats;g.textAlign='center';g.fillStyle='#93a8c4';g.font='13px Hanken Grotesk,sans-serif';
+ g.fillText(`${S.n1} in → ${S.p1} pass`,px[0]+pw[0]/2,top+sh+20);g.fillText(`${S.kept+S.ext} trapped → ${S.ext} extracted`,px[1]+pw[1]/2,top+sh+20);g.fillText(`${S.ext} in → ${S.det} detected`,px[2]+pw[2]/2,top+sh+20);
+}
+vDraw();
+
+
+// tabs
+function showTab(){const h=location.hash,p=h==='#paper',q=h==='#tandem';$('tabLab').hidden=p||q;$('tabPaper').hidden=!p;$('tabTandem').hidden=!q;$('tbLab').setAttribute('aria-selected',!(p||q));$('tbPaper').setAttribute('aria-selected',p);$('tbTandem').setAttribute('aria-selected',q);
+ if(q){document.querySelectorAll('#tabTandem canvas.plot').forEach(drawPlot);vDraw();}
+ if(p){document.querySelectorAll('canvas.plot').forEach(drawPlot);TRN.forEach(n=>drawTraj(n,trajPts[n]));}}
+$('tbLab').onclick=()=>{location.hash='lab';};$('tbTandem').onclick=()=>{location.hash='tandem';};$('tbPaper').onclick=()=>{location.hash='paper';};
+addEventListener('hashchange',showTab);showTab();
+
+/* boot */
+let saved=null;try{saved=JSON.parse(localStorage.getItem('ionlab1')||'null');}catch(e){}
+new ResizeObserver(size).observe(cv);
+if(saved&&FIELDS[saved.f]){Object.assign(S,saved);for(const k of['bz','st','spd','trl','zm','kc','eps'])setters[k](S[{bz:'B'}[k]||k]);$('ftype').value=S.f;setField(S.f,S.P);buildIons();initIons();$('pnote').textContent='Restored your last setup.';}
+else{$('preset').value='0';loadPreset(0);}
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){running=false;$('play').textContent='Play';}
+size();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
